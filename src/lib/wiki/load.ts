@@ -1,7 +1,7 @@
 import { getAccess } from "@/lib/rbac/get-access";
 import type { AccessContext } from "@/lib/rbac/types";
 import { extractRichTextHeadings } from "@/lib/rich-text/sanitize";
-import { canEditLore } from "@/lib/sr-settings/permissions";
+import { canEditWiki as canEditWikiAccess, canViewWikiReview } from "@/lib/sr-settings/permissions";
 import { canViewWikiRole, normalizeWikiAccessRole } from "@/lib/wiki/access";
 import { prisma } from "@/lib/prisma";
 import type { WikiCategory, WikiDocument, WikiTree } from "@/lib/wiki/types";
@@ -14,6 +14,9 @@ function mapDocument(row: {
   bodyHtml: string;
   coverImageUrl: string;
   requiredRole: string;
+  needsReview: boolean;
+  authorName: string;
+  updatedByName: string;
   sortOrder: number;
   updatedAt: Date;
 }): WikiDocument {
@@ -25,6 +28,9 @@ function mapDocument(row: {
     bodyHtml: row.bodyHtml,
     coverImageUrl: row.coverImageUrl,
     requiredRole: normalizeWikiAccessRole(row.requiredRole),
+    needsReview: row.needsReview,
+    authorName: row.authorName,
+    updatedByName: row.updatedByName,
     sortOrder: row.sortOrder,
     updatedAt: row.updatedAt.toISOString(),
     headings: extractRichTextHeadings(row.bodyHtml),
@@ -78,7 +84,8 @@ export function filterWikiTreeForAccess(tree: WikiTree, access: AccessContext): 
           .map((section) => ({
             ...section,
             documents: section.documents.filter((document) =>
-              canViewWikiRole(access, document.requiredRole),
+              canViewWikiRole(access, document.requiredRole) &&
+              (!document.needsReview || canViewWikiReview(access.flags)),
             ),
           }))
           .filter((section) => section.documents.length > 0),
@@ -106,11 +113,24 @@ export function findWikiDocumentBySlug(tree: WikiTree, slug: string): WikiDocume
   return null;
 }
 
+export function findWikiDocumentLocationBySlug(
+  tree: WikiTree,
+  slug: string,
+): { category: WikiCategory; document: WikiDocument } | null {
+  for (const category of tree.categories) {
+    for (const section of category.sections) {
+      const document = section.documents.find((item) => item.slug === slug);
+      if (document) return { category, document };
+    }
+  }
+  return null;
+}
+
 export function findWikiCategoryBySlug(tree: WikiTree, slug: string): WikiCategory | null {
   return tree.categories.find((category) => category.slug === slug) ?? null;
 }
 
 export async function canEditWiki(): Promise<boolean> {
   const access = await getAccess();
-  return access.authenticated && canEditLore(access.flags);
+  return access.authenticated && canEditWikiAccess(access.flags);
 }

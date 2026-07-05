@@ -50,6 +50,7 @@ model DiscordRole {
   srRecruiter        Boolean  @default(false) @map("sr_recruiter")
   srSquadLeader      Boolean  @default(false) @map("sr_squad_leader")
   srTrainer          Boolean  @default(false) @map("sr_trainer")
+  srWikiEditor       Boolean  @default(false) @map("sr_wiki_editor")
   srZeus             Boolean  @default(false) @map("sr_zeus")
 
   @@map("discord_roles")
@@ -430,6 +431,9 @@ model WikiDocument {
   bodyHtml      String      @default("") @map("body_html")
   coverImageUrl String      @default("") @map("cover_image_url")
   requiredRole  String      @default("public") @map("required_role")
+  needsReview   Boolean     @default(false) @map("needs_review")
+  authorName    String      @default("") @map("author_name")
+  updatedByName String      @default("") @map("updated_by_name")
   sortOrder     Int         @default(0) @map("sort_order")
   createdAt     DateTime    @default(now()) @map("created_at")
   updatedAt     DateTime    @updatedAt @map("updated_at")

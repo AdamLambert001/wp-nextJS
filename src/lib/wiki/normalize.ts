@@ -72,6 +72,9 @@ export function normalizeWikiTree(input: unknown): WikiTree {
               bodyHtml: sanitizeRichTextMarkup(asString(document.bodyHtml)),
               coverImageUrl: asString(document.coverImageUrl),
               requiredRole: normalizeWikiAccessRole(document.requiredRole),
+              needsReview: Boolean(document.needsReview),
+              authorName: asString(document.authorName),
+              updatedByName: asString(document.updatedByName),
               sortOrder: documentIndex,
               updatedAt: document.updatedAt ?? null,
             };

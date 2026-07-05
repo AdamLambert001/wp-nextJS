@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { WikiBoard } from "@/components/wiki/wiki-board";
 import { getAccess } from "@/lib/rbac/get-access";
-import { canEditLore } from "@/lib/sr-settings/permissions";
+import { canEditWiki, effectiveSrAdmin } from "@/lib/sr-settings/permissions";
 import { filterWikiTreeForAccess, loadWikiTree } from "@/lib/wiki/load";
 
 type WikiPageProps = {
@@ -33,7 +33,8 @@ function missingWarningMessage(missing: string | undefined): string | null {
 export default async function WikiPage({ searchParams }: WikiPageProps) {
   const { missing } = await searchParams;
   const [tree, access] = await Promise.all([loadWikiTree(), getAccess()]);
-  const canEdit = access.authenticated && canEditLore(access.flags);
+  const canEdit = access.authenticated && canEditWiki(access.flags);
+  const reviewByDefault = access.flags.srWikiEditor && !effectiveSrAdmin(access.flags);
   const visibleTree = canEdit ? tree : filterWikiTreeForAccess(tree, access);
 
   return (
@@ -42,6 +43,7 @@ export default async function WikiPage({ searchParams }: WikiPageProps) {
         initialTree={visibleTree}
         activeSlug={null}
         canEdit={canEdit}
+        reviewByDefault={reviewByDefault}
         missingWarning={missingWarningMessage(missing)}
         viewMode="home"
       />

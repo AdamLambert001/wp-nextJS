@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { WikiBoard } from "@/components/wiki/wiki-board";
 import { getAccess } from "@/lib/rbac/get-access";
-import { canEditLore } from "@/lib/sr-settings/permissions";
+import { canEditWiki, canViewWikiReview, effectiveSrAdmin } from "@/lib/sr-settings/permissions";
 import { canViewWikiRole } from "@/lib/wiki/access";
 import {
   filterWikiTreeForAccess,
   findWikiDocumentBySlug,
+  findWikiDocumentLocationBySlug,
   loadWikiTree,
 } from "@/lib/wiki/load";
 import { buildWikiMetadata, restrictedWikiMetadata } from "@/lib/wiki/metadata";
@@ -22,15 +23,21 @@ export async function generateMetadata({
 }: WikiDocumentPageProps): Promise<Metadata> {
   const { slug } = await params;
   const [tree, access] = await Promise.all([loadWikiTree(), getAccess()]);
-  const document = findWikiDocumentBySlug(tree, slug);
-  const canEdit = access.authenticated && canEditLore(access.flags);
+  const location = findWikiDocumentLocationBySlug(tree, slug);
+  const document = location?.document ?? null;
+  const canEdit = access.authenticated && canEditWiki(access.flags);
 
-  if (!document || (!canEdit && !canViewWikiRole(access, document.requiredRole))) {
+  if (
+    !document ||
+    (!canEdit && !canViewWikiRole(access, document.requiredRole)) ||
+    (document.needsReview && !canViewWikiReview(access.flags))
+  ) {
     return restrictedWikiMetadata();
   }
 
   return buildWikiMetadata({
     title: document.title,
+    categoryTitle: location?.category.title,
     summary: document.summary,
     coverImageUrl: document.coverImageUrl,
     fallbackDescription: `${document.title} wiki document.`,
@@ -40,14 +47,18 @@ export async function generateMetadata({
 export default async function WikiDocumentPage({ params }: WikiDocumentPageProps) {
   const { slug } = await params;
   const [tree, access] = await Promise.all([loadWikiTree(), getAccess()]);
-  const canEdit = access.authenticated && canEditLore(access.flags);
+  const canEdit = access.authenticated && canEditWiki(access.flags);
+  const reviewByDefault = access.flags.srWikiEditor && !effectiveSrAdmin(access.flags);
   const document = findWikiDocumentBySlug(tree, slug);
 
   if (!document) {
     redirect("/wiki?missing=document");
   }
 
-  if (!canEdit && !canViewWikiRole(access, document.requiredRole)) {
+  if (
+    (!canEdit && !canViewWikiRole(access, document.requiredRole)) ||
+    (document.needsReview && !canViewWikiReview(access.flags))
+  ) {
     redirect("/wiki?missing=restricted");
   }
 
@@ -55,7 +66,13 @@ export default async function WikiDocumentPage({ params }: WikiDocumentPageProps
 
   return (
     <main className="w-full">
-      <WikiBoard initialTree={visibleTree} activeSlug={slug} canEdit={canEdit} viewMode="document" />
+      <WikiBoard
+        initialTree={visibleTree}
+        activeSlug={slug}
+        canEdit={canEdit}
+        reviewByDefault={reviewByDefault}
+        viewMode="document"
+      />
     </main>
   );
 }

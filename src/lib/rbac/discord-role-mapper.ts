@@ -17,6 +17,7 @@ export type DiscordPermissionFlags = {
   srSquadLeader: boolean;
   srTrainer: boolean;
   srRecruiter: boolean;
+  srWikiEditor: boolean;
   srZeus: boolean;
   allowedCategoryIds: string[];
 };
@@ -37,6 +38,7 @@ export const EMPTY_DISCORD_PERMISSIONS: DiscordPermissionFlags = {
   srSquadLeader: false,
   srTrainer: false,
   srRecruiter: false,
+  srWikiEditor: false,
   srZeus: false,
   allowedCategoryIds: [],
 };
@@ -62,6 +64,7 @@ export function discordRoleToFlags(row: DiscordRole | null): DiscordPermissionFl
     srSquadLeader: row.srSquadLeader,
     srTrainer: row.srTrainer,
     srRecruiter: row.srRecruiter,
+    srWikiEditor: row.srWikiEditor,
     srZeus: row.srZeus,
     allowedCategoryIds: Array.isArray(row.allowedCategoryIds)
       ? row.allowedCategoryIds
@@ -113,6 +116,7 @@ export function permissionsFromDiscordRole(row: DiscordRole | null): Set<Permiss
     flags.srSquadLeader ||
     flags.srTrainer ||
     flags.srRecruiter ||
+    flags.srWikiEditor ||
     flags.srZeus;
 
   if (hasPanelAccess) {
@@ -124,6 +128,7 @@ export function permissionsFromDiscordRole(row: DiscordRole | null): Set<Permiss
     flags.srSquadLeader ||
     flags.srTrainer ||
     flags.srRecruiter ||
+    flags.srWikiEditor ||
     flags.srZeus
   ) {
     permissions.add(Permission.VIEW_SERVICE_RECORDS);
@@ -134,6 +139,7 @@ export function permissionsFromDiscordRole(row: DiscordRole | null): Set<Permiss
     flags.canManageServer ||
     flags.srAdmin ||
     flags.srTrainer ||
+    flags.srWikiEditor ||
     flags.srSquadLeader
   ) {
     permissions.add(Permission.ACCESS_ADMIN);
@@ -156,6 +162,7 @@ export function hasAnyPanelAccess(flags: DiscordPermissionFlags): boolean {
     flags.srSquadLeader ||
     flags.srTrainer ||
     flags.srRecruiter ||
+    flags.srWikiEditor ||
     flags.srZeus
   );
 }

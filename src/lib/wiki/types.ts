@@ -9,6 +9,9 @@ export type WikiDocument = {
   bodyHtml: string;
   coverImageUrl: string;
   requiredRole: WikiAccessRole;
+  needsReview: boolean;
+  authorName: string;
+  updatedByName: string;
   sortOrder: number;
   updatedAt: string | null;
   headings?: RichTextHeading[];

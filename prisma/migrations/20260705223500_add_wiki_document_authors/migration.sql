@@ -1,0 +1,3 @@
+ALTER TABLE "wiki_documents"
+ADD COLUMN IF NOT EXISTS "author_name" TEXT NOT NULL DEFAULT '',
+ADD COLUMN IF NOT EXISTS "updated_by_name" TEXT NOT NULL DEFAULT '';

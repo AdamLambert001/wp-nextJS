@@ -3,6 +3,7 @@ import { siteConfig } from "@/lib/site-config";
 
 type WikiMetadataInput = {
   title: string;
+  categoryTitle?: string | null;
   summary?: string | null;
   coverImageUrl?: string | null;
   fallbackDescription: string;
@@ -10,26 +11,31 @@ type WikiMetadataInput = {
 
 export function buildWikiMetadata({
   title,
+  categoryTitle,
   summary,
   coverImageUrl,
   fallbackDescription,
 }: WikiMetadataInput): Metadata {
   const cleanTitle = title.trim() || "Wiki";
+  const cleanCategoryTitle = categoryTitle?.trim();
+  const fullTitle = cleanCategoryTitle
+    ? `${siteConfig.siteTitle} - ${cleanCategoryTitle} - ${cleanTitle}`
+    : `${cleanTitle} — Wiki — ${siteConfig.siteTitle}`;
   const description = summary?.trim() || fallbackDescription;
   const images = coverImageUrl?.trim() ? [{ url: coverImageUrl.trim() }] : undefined;
 
   return {
-    title: `${cleanTitle} — Wiki — ${siteConfig.siteTitle}`,
+    title: fullTitle,
     description,
     openGraph: {
-      title: cleanTitle,
+      title: fullTitle,
       description,
       type: "article",
       images,
     },
     twitter: {
       card: images ? "summary_large_image" : "summary",
-      title: cleanTitle,
+      title: fullTitle,
       description,
       images,
     },

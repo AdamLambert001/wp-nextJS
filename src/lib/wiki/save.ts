@@ -4,8 +4,58 @@ import { normalizeWikiTree } from "@/lib/wiki/normalize";
 import { loadWikiTree } from "@/lib/wiki/load";
 import type { WikiTree } from "@/lib/wiki/types";
 
-export async function saveWikiTree(input: unknown): Promise<WikiTree> {
+type SaveWikiTreeOptions = {
+  forceNeedsReview?: boolean;
+  editorName?: string;
+};
+
+type ExistingWikiDocument = {
+  title: string;
+  slug: string;
+  summary: string;
+  bodyHtml: string;
+  coverImageUrl: string;
+  requiredRole: string;
+  needsReview: boolean;
+  authorName: string;
+  updatedByName: string;
+};
+
+function wikiDocumentChanged(document: ExistingWikiDocument, next: WikiTree["categories"][number]["sections"][number]["documents"][number]) {
+  return (
+    document.title !== next.title ||
+    document.slug !== next.slug ||
+    document.summary !== next.summary ||
+    document.bodyHtml !== next.bodyHtml ||
+    document.coverImageUrl !== next.coverImageUrl ||
+    document.requiredRole !== next.requiredRole ||
+    document.needsReview !== next.needsReview
+  );
+}
+
+export async function saveWikiTree(input: unknown, options: SaveWikiTreeOptions = {}): Promise<WikiTree> {
   const tree = normalizeWikiTree(input);
+  const editorName = options.editorName?.trim() ?? "";
+  const existingDocuments = new Map<string, ExistingWikiDocument>();
+
+  const existingRows = await prisma.wikiDocument.findMany({
+    select: {
+      id: true,
+      title: true,
+      slug: true,
+      summary: true,
+      bodyHtml: true,
+      coverImageUrl: true,
+      requiredRole: true,
+      needsReview: true,
+      authorName: true,
+      updatedByName: true,
+    },
+  });
+
+  for (const row of existingRows) {
+    existingDocuments.set(row.id, row);
+  }
 
   await prisma.$transaction(async (tx) => {
     await tx.wikiCategory.deleteMany();
@@ -28,16 +78,34 @@ export async function saveWikiTree(input: unknown): Promise<WikiTree> {
               slug: section.slug,
               sortOrder: section.sortOrder,
               documents: {
-                create: section.documents.map((document) => ({
-                  id: document.id || randomUUID(),
-                  title: document.title,
-                  slug: document.slug,
-                  summary: document.summary,
-                  bodyHtml: document.bodyHtml,
-                  coverImageUrl: document.coverImageUrl,
-                  requiredRole: document.requiredRole,
-                  sortOrder: document.sortOrder,
-                })),
+                create: section.documents.map((document) => {
+                  const existingDocument = existingDocuments.get(document.id);
+                  const needsReview = options.forceNeedsReview ? true : document.needsReview;
+                  const changed =
+                    !existingDocument ||
+                    wikiDocumentChanged(existingDocument, {
+                      ...document,
+                      needsReview,
+                    });
+                  const authorName = existingDocument?.authorName || document.authorName || editorName;
+                  const updatedByName = changed
+                    ? editorName || document.updatedByName || existingDocument?.updatedByName || authorName
+                    : existingDocument.updatedByName || document.updatedByName || authorName;
+
+                  return {
+                    id: document.id || randomUUID(),
+                    title: document.title,
+                    slug: document.slug,
+                    summary: document.summary,
+                    bodyHtml: document.bodyHtml,
+                    coverImageUrl: document.coverImageUrl,
+                    requiredRole: document.requiredRole,
+                    needsReview,
+                    authorName,
+                    updatedByName,
+                    sortOrder: document.sortOrder,
+                  };
+                }),
               },
             })),
           },

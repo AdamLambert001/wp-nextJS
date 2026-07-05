@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   Dialog,
@@ -86,6 +87,7 @@ type WikiBoardProps = {
   activeSlug: string | null;
   activeCategorySlug?: string | null;
   canEdit: boolean;
+  reviewByDefault?: boolean;
   missingWarning?: string | null;
   viewMode?: "home" | "category" | "document";
 };
@@ -277,7 +279,7 @@ function WikiBreadcrumbs({ items }: { items: WikiBreadcrumbItem[] }) {
   );
 }
 
-function createDocument(index: number, title = `New Document ${index}`): WikiDocument {
+function createDocument(index: number, title = `New Document ${index}`, needsReview = false): WikiDocument {
   const slug = slugifyInput(title) || `new_document_${index}`;
 
   return {
@@ -288,6 +290,9 @@ function createDocument(index: number, title = `New Document ${index}`): WikiDoc
     bodyHtml: "",
     coverImageUrl: "",
     requiredRole: "public",
+    needsReview,
+    authorName: "",
+    updatedByName: "",
     sortOrder: index,
     updatedAt: null,
     headings: [],
@@ -316,6 +321,12 @@ function createCategory(index: number): WikiCategory {
     sortOrder: index,
     sections: [],
   };
+}
+
+function categoryHasNeedsReview(category: WikiCategory): boolean {
+  return category.sections.some((section) =>
+    section.documents.some((document) => document.needsReview),
+  );
 }
 
 function replaceCategory(tree: WikiTree, categoryIndex: number, category: WikiCategory): WikiTree {
@@ -458,6 +469,7 @@ function WikiSidebar({
   activeCategory,
   searchQuery,
   canEdit,
+  reviewByDefault,
   structureEdit,
   onStructureEditChange,
   onTreeChange,
@@ -470,6 +482,7 @@ function WikiSidebar({
   activeCategory: WikiCategory | null;
   searchQuery: string;
   canEdit: boolean;
+  reviewByDefault: boolean;
   structureEdit: boolean;
   onStructureEditChange: () => void;
   onTreeChange: (tree: WikiTree) => void;
@@ -581,7 +594,10 @@ function WikiSidebar({
 
     const section = tree.categories[categoryIndex].sections[sectionIndex];
     updateSection(categoryIndex, sectionIndex, {
-      documents: [...section.documents, createDocument(section.documents.length + 1, cleanTitle)],
+      documents: [
+        ...section.documents,
+        createDocument(section.documents.length + 1, cleanTitle, reviewByDefault),
+      ],
     });
     setNewDocumentTarget(null);
     setNewDocumentTitle("");
@@ -1040,12 +1056,13 @@ function WikiDocumentView({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-3">
           <h1 className="text-3xl font-semibold tracking-tight">{document.title}</h1>
+          {document.needsReview ? <NeedsReviewBanner /> : null}
           {document.summary ? <p className="text-lg text-muted-foreground">{document.summary}</p> : null}
-          {document.updatedAt ? (
-            <p className="text-xs text-muted-foreground">
-              Updated {new Date(document.updatedAt).toLocaleString()}
-            </p>
-          ) : null}
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+            {document.authorName ? <span>Author: {document.authorName}</span> : null}
+            {document.updatedByName ? <span>Last updated by: {document.updatedByName}</span> : null}
+            {document.updatedAt ? <span>Updated {new Date(document.updatedAt).toLocaleString()}</span> : null}
+          </div>
         </div>
         {canEdit ? (
           <Button type="button" variant="secondary" onClick={onEdit}>
@@ -1076,6 +1093,19 @@ function WikiMissingWarning({ message }: { message: string | null | undefined })
       <AlertTitle>Wiki page not found</AlertTitle>
       <AlertDescription>{message}</AlertDescription>
     </Alert>
+  );
+}
+
+function NeedsReviewBanner({ compact = false }: { compact?: boolean }) {
+  return (
+    <div
+      className={cn(
+        "rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100",
+        compact && "rounded-none border-x-0 border-t-0",
+      )}
+    >
+      Needs Review
+    </div>
   );
 }
 
@@ -1119,6 +1149,7 @@ function WikiHomeView({
         {tree.categories.map((category) => (
           <Link key={category.id || category.slug} href={`/wiki/category/${category.slug}`}>
             <Card className="h-full transition-colors hover:bg-muted/40">
+              {categoryHasNeedsReview(category) ? <NeedsReviewBanner compact /> : null}
               {category.coverImageUrl ? (
                 <Image
                   src={category.coverImageUrl}
@@ -1210,12 +1241,21 @@ function WikiCategoryView({
                 {section.documents.map((document) => (
                   <Link key={document.id || document.slug} href={`/wiki/${document.slug}`}>
                     <Card className="h-full transition-colors hover:bg-muted/40">
+                      {document.needsReview ? <NeedsReviewBanner compact /> : null}
                       <CardHeader>
                         <CardTitle className="text-base">{document.title}</CardTitle>
                       </CardHeader>
-                      {document.summary ? (
-                        <CardContent className="text-sm text-muted-foreground">
-                          {document.summary}
+                      {document.summary || document.authorName || document.updatedAt ? (
+                        <CardContent className="space-y-3 text-sm text-muted-foreground">
+                          {document.summary ? <p>{document.summary}</p> : null}
+                          {document.authorName || document.updatedAt ? (
+                            <div className="space-y-1 text-xs">
+                              {document.authorName ? <p>Author: {document.authorName}</p> : null}
+                              {document.updatedAt ? (
+                                <p>Updated {new Date(document.updatedAt).toLocaleDateString()}</p>
+                              ) : null}
+                            </div>
+                          ) : null}
                         </CardContent>
                       ) : null}
                     </Card>
@@ -1282,6 +1322,19 @@ function DocumentEditorDialog({
                 onChange={(requiredRole) => setDraft({ ...draft, requiredRole })}
               />
             </div>
+            <label className="flex items-start gap-3 rounded-lg border border-border p-3 md:col-span-2">
+              <Checkbox
+                checked={draft.needsReview}
+                onCheckedChange={(checked) => setDraft({ ...draft, needsReview: Boolean(checked) })}
+                className="mt-1"
+              />
+              <span className="space-y-1">
+                <span className="block text-sm font-medium">Needs Review</span>
+                <span className="block text-sm text-muted-foreground">
+                  Only admins and Wiki Editors can view this document until review is cleared.
+                </span>
+              </span>
+            </label>
           </div>
           <div className="space-y-2">
             <Label>Summary</Label>
@@ -1412,6 +1465,7 @@ export function WikiBoard({
   activeSlug,
   activeCategorySlug = null,
   canEdit,
+  reviewByDefault = false,
   missingWarning = null,
   viewMode = "document",
 }: WikiBoardProps) {
@@ -1479,7 +1533,10 @@ export function WikiBoard({
 
   function saveDocument(document: WikiDocument) {
     if (!activeLocation) return;
-    const nextTree = replaceDocument(activeTree, activeLocation, document);
+    const nextTree = replaceDocument(activeTree, activeLocation, {
+      ...document,
+      needsReview: reviewByDefault ? true : document.needsReview,
+    });
     persistTree(nextTree, () => setDocumentDialogOpen(false));
   }
 
@@ -1504,6 +1561,7 @@ export function WikiBoard({
         activeCategory={activeCategory}
         searchQuery={searchQuery}
         canEdit={canEdit}
+        reviewByDefault={reviewByDefault}
         structureEdit={Boolean(structureDraft)}
         onStructureEditChange={() => setStructureDraft(structuredClone(tree))}
         onTreeChange={setStructureDraft}

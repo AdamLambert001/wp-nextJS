@@ -5,6 +5,7 @@ export const PanelRole = {
   TEAM_LEAD: "team_lead",
   SQUAD_LEAD: "squad_lead",
   RECRUITER: "recruiter",
+  WIKI_EDITOR: "wiki_editor",
   ORBAT_ADMIN: "orbat_admin",
   OPS_ADMIN: "ops_admin",
 } as const;
@@ -35,6 +36,11 @@ export const PANEL_ROLE_OPTIONS: readonly {
     id: PanelRole.SQUAD_LEAD,
     label: "Squad Leader",
     description: "Squad-level edits, ORBAT position assignment, and squad leader wiki pages.",
+  },
+  {
+    id: PanelRole.WIKI_EDITOR,
+    label: "Wiki Editor",
+    description: "Can edit wiki pages and view documents marked as needs review.",
   },
   {
     id: PanelRole.ORBAT_ADMIN,
@@ -80,6 +86,10 @@ export function discordFlagsToPanelRoles(flags: DiscordPermissionFlags): PanelRo
     roles.push(PanelRole.RECRUITER);
   }
 
+  if (flags.srWikiEditor) {
+    roles.push(PanelRole.WIKI_EDITOR);
+  }
+
   if (flags.srSquadLeader) {
     roles.push(PanelRole.SQUAD_LEAD);
   }
@@ -99,6 +109,7 @@ export function panelRolesToDiscordFields(roles: readonly PanelRole[]) {
     canManageServer: roleSet.has(PanelRole.ADMIN),
     srTrainer: roleSet.has(PanelRole.TEAM_LEAD),
     srRecruiter: roleSet.has(PanelRole.RECRUITER),
+    srWikiEditor: roleSet.has(PanelRole.WIKI_EDITOR),
     srSquadLeader: roleSet.has(PanelRole.SQUAD_LEAD),
     srZeus: roleSet.has(PanelRole.OPS_ADMIN),
   };

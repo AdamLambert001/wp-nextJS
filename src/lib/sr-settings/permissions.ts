@@ -22,6 +22,14 @@ export function canEditLore(flags: DiscordPermissionFlags): boolean {
   return effectiveSrAdmin(flags) || flags.srZeus;
 }
 
+export function canEditWiki(flags: DiscordPermissionFlags): boolean {
+  return canEditLore(flags) || flags.srWikiEditor;
+}
+
+export function canViewWikiReview(flags: DiscordPermissionFlags): boolean {
+  return effectiveSrAdmin(flags) || flags.srWikiEditor;
+}
+
 export function canEditMemberList(flags: DiscordPermissionFlags): boolean {
   return (
     flags.canManageServer ||
