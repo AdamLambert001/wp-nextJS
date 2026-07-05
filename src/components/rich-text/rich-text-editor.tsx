@@ -8,7 +8,19 @@ import {
   type ClipboardEvent as ReactClipboardEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import { Code2Icon, ImageIcon, PencilIcon, PlayIcon, Table2Icon, Trash2Icon } from "lucide-react";
+import {
+  AlignCenterIcon,
+  AlignLeftIcon,
+  AlignRightIcon,
+  Code2Icon,
+  ImageIcon,
+  LinkIcon,
+  Maximize2Icon,
+  PencilIcon,
+  PlayIcon,
+  Table2Icon,
+  Trash2Icon,
+} from "lucide-react";
 import { ImageUrlOrUpload } from "@/components/edgestore/image-url-or-upload";
 import { Button } from "@/components/ui/button";
 import {
@@ -67,9 +79,18 @@ export function RichTextEditor({
   const editorRef = useRef<HTMLDivElement | null>(null);
   const savedRangeRef = useRef<Range | null>(null);
   const selectedCodeBlockRef = useRef<HTMLPreElement | null>(null);
+  const selectedImageRef = useRef<HTMLImageElement | null>(null);
+  const selectedLinkRef = useRef<HTMLAnchorElement | null>(null);
   const [activeFormats, setActiveFormats] = useState<ActiveFormats>(emptyActiveFormats);
   const [imageDialogOpen, setImageDialogOpen] = useState(false);
   const [imageUrl, setImageUrl] = useState("");
+  const [imageWidth, setImageWidth] = useState("100");
+  const [imageSizeDialogOpen, setImageSizeDialogOpen] = useState(false);
+  const [imageWidthDraft, setImageWidthDraft] = useState("100");
+  const [linkDialogOpen, setLinkDialogOpen] = useState(false);
+  const [editingExistingLink, setEditingExistingLink] = useState(false);
+  const [linkText, setLinkText] = useState("");
+  const [linkUrl, setLinkUrl] = useState("");
   const [youtubeDialogOpen, setYoutubeDialogOpen] = useState(false);
   const [youtubeUrl, setYoutubeUrl] = useState("");
   const [codeDialogOpen, setCodeDialogOpen] = useState(false);
@@ -160,6 +181,83 @@ export function RichTextEditor({
     return codeBlock && editor.contains(codeBlock) ? codeBlock : null;
   }, []);
 
+  const getSelectedElement = useCallback(() => {
+    const editor = editorRef.current;
+    const selection = window.getSelection();
+    const range = selection?.rangeCount ? selection.getRangeAt(0) : savedRangeRef.current;
+    if (!editor || !range) return null;
+    const container = range.commonAncestorContainer;
+    const element =
+      container.nodeType === Node.ELEMENT_NODE ? (container as Element) : container.parentElement;
+    return element && editor.contains(element) ? element : null;
+  }, []);
+
+  const getSelectedImage = useCallback(() => {
+    const editor = editorRef.current;
+    const selected = selectedImageRef.current;
+    if (selected && editor?.contains(selected)) return selected;
+    const element = getSelectedElement();
+    const image = element?.closest("img");
+    return image && editor?.contains(image) ? image : null;
+  }, [getSelectedElement]);
+
+  const getSelectedLink = useCallback(() => {
+    const editor = editorRef.current;
+    const selected = selectedLinkRef.current;
+    if (selected && editor?.contains(selected)) return selected;
+    const element = getSelectedElement();
+    const link = element?.closest("a");
+    return link && editor?.contains(link) ? link : null;
+  }, [getSelectedElement]);
+
+  function normalizeLinkUrl(value: string) {
+    const rawUrl = value.trim();
+    if (!rawUrl) return "";
+    const withProtocol = /^[a-z][a-z0-9+.-]*:/i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+    try {
+      const url = new URL(withProtocol);
+      return url.protocol === "http:" || url.protocol === "https:" ? url.toString() : "";
+    } catch {
+      return "";
+    }
+  }
+
+  function setAlignmentAttributes(element: Element, alignment: "left" | "center" | "right") {
+    element.setAttribute("data-align", alignment);
+    if (element instanceof HTMLElement) {
+      if (element.tagName.toLowerCase() === "table" || element.tagName.toLowerCase() === "pre") {
+        element.style.marginLeft = alignment === "right" || alignment === "center" ? "auto" : "0";
+        element.style.marginRight = alignment === "left" || alignment === "center" ? "auto" : "0";
+      } else {
+        element.style.textAlign = alignment;
+      }
+    }
+  }
+
+  function applyAlignment(alignment: "left" | "center" | "right") {
+    restoreSavedSelection();
+    const selected = getSelectedElement();
+    const selectedImage = getSelectedImage();
+    const target =
+      selectedImage?.closest("figure") ??
+      selectedImage ??
+      selected?.closest("figure, table, pre, blockquote, h2, h3, h4, p, li, div") ??
+      null;
+    if (!target || !editorRef.current?.contains(target)) {
+      toast.error("Click inside the content you want to align first.");
+      return;
+    }
+
+    setAlignmentAttributes(target, alignment);
+    emitChange();
+  }
+
+  function normalizeWidthInput(value: string) {
+    const width = Number.parseInt(value, 10);
+    if (!Number.isFinite(width)) return "100";
+    return String(Math.max(10, Math.min(100, width)));
+  }
+
   useEffect(() => {
     const editor = editorRef.current;
     if (!editor) return;
@@ -198,9 +296,55 @@ export function RichTextEditor({
 
   function insertImage() {
     if (!imageUrl.trim()) return;
-    insertHtml(`<figure><img src="${imageUrl.trim()}" alt=""></figure>`);
+    const width = normalizeWidthInput(imageWidth);
+    insertHtml(`<figure><img src="${imageUrl.trim()}" alt="" data-width="${width}"></figure>`);
     setImageUrl("");
+    setImageWidth("100");
     setImageDialogOpen(false);
+  }
+
+  function openLinkDialog() {
+    restoreSavedSelection();
+    const link = getSelectedLink();
+    selectedLinkRef.current = link;
+    setEditingExistingLink(Boolean(link));
+    setLinkText(link?.textContent ?? savedRangeRef.current?.toString() ?? "");
+    setLinkUrl(link?.getAttribute("href") ?? "");
+    setLinkDialogOpen(true);
+  }
+
+  function saveLink() {
+    const url = normalizeLinkUrl(linkUrl);
+    if (!url) {
+      toast.error("Enter a valid http or https link.");
+      return;
+    }
+
+    const text = linkText.trim();
+    const existingLink = selectedLinkRef.current;
+    if (existingLink && editorRef.current?.contains(existingLink)) {
+      existingLink.setAttribute("href", url);
+      existingLink.setAttribute("target", "_blank");
+      existingLink.setAttribute("rel", "noreferrer");
+      if (text) existingLink.textContent = text;
+      emitChange();
+      setLinkDialogOpen(false);
+      selectedLinkRef.current = null;
+      toast.success("Link updated.");
+      return;
+    }
+
+    const selectedText = savedRangeRef.current?.toString().trim() ?? "";
+    const linkLabel = text || selectedText;
+    if (!linkLabel) {
+      toast.error("Enter link text or highlight text first.");
+      return;
+    }
+
+    insertHtml(`<a href="${escapeHtml(url)}">${escapeHtml(linkLabel)}</a>`);
+    setLinkText("");
+    setLinkUrl("");
+    setLinkDialogOpen(false);
   }
 
   function insertYoutube() {
@@ -272,6 +416,35 @@ export function RichTextEditor({
     setCodeTitleDialogOpen(false);
     selectedCodeBlockRef.current = null;
     toast.success("Code title updated.");
+  }
+
+  function openImageSizeDialog() {
+    restoreSavedSelection();
+    const image = getSelectedImage();
+    if (!image) {
+      toast.error("Click an image first.");
+      return;
+    }
+
+    selectedImageRef.current = image;
+    setImageWidthDraft(image.getAttribute("data-width") ?? "100");
+    setImageSizeDialogOpen(true);
+  }
+
+  function saveImageSize() {
+    const image = selectedImageRef.current ?? getSelectedImage();
+    if (!image) {
+      toast.error("Click an image first.");
+      return;
+    }
+
+    const width = normalizeWidthInput(imageWidthDraft);
+    image.setAttribute("data-width", width);
+    image.setAttribute("style", `width:${width}%;max-width:100%;height:auto;`);
+    emitChange();
+    setImageSizeDialogOpen(false);
+    selectedImageRef.current = null;
+    toast.success("Image size updated.");
   }
 
   function insertTable() {
@@ -394,10 +567,74 @@ export function RichTextEditor({
             event.preventDefault();
             saveCurrentSelection();
           }}
+          onClick={openLinkDialog}
+        >
+          <LinkIcon />
+          Link
+        </Button>
+
+        <Separator orientation="vertical" className="h-7" />
+
+        <ToggleGroup variant="outline" size="sm" spacing={0} className="flex-wrap">
+          <ToggleGroupItem
+            aria-label="Align left"
+            onMouseDown={(event) => {
+              event.preventDefault();
+              saveCurrentSelection();
+            }}
+            onPressedChange={() => applyAlignment("left")}
+          >
+            <AlignLeftIcon />
+          </ToggleGroupItem>
+          <ToggleGroupItem
+            aria-label="Align center"
+            onMouseDown={(event) => {
+              event.preventDefault();
+              saveCurrentSelection();
+            }}
+            onPressedChange={() => applyAlignment("center")}
+          >
+            <AlignCenterIcon />
+          </ToggleGroupItem>
+          <ToggleGroupItem
+            aria-label="Align right"
+            onMouseDown={(event) => {
+              event.preventDefault();
+              saveCurrentSelection();
+            }}
+            onPressedChange={() => applyAlignment("right")}
+          >
+            <AlignRightIcon />
+          </ToggleGroupItem>
+        </ToggleGroup>
+
+        <Separator orientation="vertical" className="h-7" />
+
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onMouseDown={(event) => {
+            event.preventDefault();
+            saveCurrentSelection();
+          }}
           onClick={() => setImageDialogOpen(true)}
         >
           <ImageIcon />
           Image
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onMouseDown={(event) => {
+            event.preventDefault();
+            saveCurrentSelection();
+          }}
+          onClick={openImageSizeDialog}
+        >
+          <Maximize2Icon />
+          Image size
         </Button>
         <Button
           type="button"
@@ -482,6 +719,10 @@ export function RichTextEditor({
         onFocus={updateActiveFormats}
         onKeyUp={saveCurrentSelection}
         onKeyDown={handleKeyDown}
+        onClick={(event) => {
+          selectedImageRef.current =
+            event.target instanceof HTMLImageElement ? event.target : null;
+        }}
         onMouseUp={saveCurrentSelection}
         onPaste={handlePaste}
       />
@@ -493,8 +734,83 @@ export function RichTextEditor({
             <DialogDescription>Upload an image to EdgeStore or paste an image URL.</DialogDescription>
           </DialogHeader>
           <ImageUrlOrUpload value={imageUrl} onChange={setImageUrl} folder="wiki" />
+          <div className="space-y-2">
+            <label className="text-sm font-medium" htmlFor="rich-text-image-width">
+              Width percentage
+            </label>
+            <Input
+              id="rich-text-image-width"
+              type="number"
+              min={10}
+              max={100}
+              value={imageWidth}
+              onChange={(event) => setImageWidth(event.target.value)}
+              placeholder="100"
+            />
+          </div>
           <Button type="button" onClick={insertImage} disabled={!imageUrl.trim()}>
             Insert image
+          </Button>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={imageSizeDialogOpen}
+        onOpenChange={(open) => {
+          setImageSizeDialogOpen(open);
+          if (!open) selectedImageRef.current = null;
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit image size</DialogTitle>
+            <DialogDescription>
+              Click an image, then set its width as a percentage of the content area.
+            </DialogDescription>
+          </DialogHeader>
+          <Input
+            type="number"
+            min={10}
+            max={100}
+            value={imageWidthDraft}
+            onChange={(event) => setImageWidthDraft(event.target.value)}
+            placeholder="100"
+          />
+          <Button type="button" onClick={saveImageSize}>
+            Save image size
+          </Button>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={linkDialogOpen}
+        onOpenChange={(open) => {
+          setLinkDialogOpen(open);
+          if (!open) {
+            selectedLinkRef.current = null;
+            setEditingExistingLink(false);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{editingExistingLink ? "Edit hyperlink" : "Insert hyperlink"}</DialogTitle>
+            <DialogDescription>
+              Highlight text before opening this dialog, or enter both text and a link.
+            </DialogDescription>
+          </DialogHeader>
+          <Input
+            value={linkText}
+            onChange={(event) => setLinkText(event.target.value)}
+            placeholder="Link text"
+          />
+          <Input
+            value={linkUrl}
+            onChange={(event) => setLinkUrl(event.target.value)}
+            placeholder="https://example.com"
+          />
+          <Button type="button" onClick={saveLink} disabled={!linkUrl.trim()}>
+            Save link
           </Button>
         </DialogContent>
       </Dialog>

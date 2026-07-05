@@ -39,6 +39,7 @@ const allowedTags = new Set([
 ]);
 
 const selfClosingTags = new Set(["br", "hr", "img"]);
+const alignableTags = new Set(["blockquote", "div", "figure", "h2", "h3", "h4", "li", "p", "pre", "table"]);
 export const richTextClassName =
   "max-w-none [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-4 [&_blockquote]:my-3 [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.9em] [&_figure]:my-4 [&_h2]:mb-3 [&_h2]:mt-6 [&_h2]:scroll-mt-24 [&_h2]:text-2xl [&_h2]:font-semibold [&_h3]:mb-2 [&_h3]:mt-5 [&_h3]:scroll-mt-24 [&_h3]:text-xl [&_h3]:font-semibold [&_h4]:mb-2 [&_h4]:mt-4 [&_h4]:scroll-mt-24 [&_h4]:font-semibold [&_hr]:my-4 [&_hr]:border-border [&_iframe]:aspect-video [&_iframe]:w-full [&_iframe]:rounded-lg [&_iframe]:border [&_iframe]:border-border [&_img]:my-4 [&_img]:max-h-[520px] [&_img]:rounded-lg [&_img]:border [&_img]:border-border [&_img]:object-contain [&_li]:mt-1 [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-2 [&_pre]:my-0 [&_pre]:overflow-x-auto [&_pre]:whitespace-pre-wrap [&_pre]:rounded-b-lg [&_pre]:bg-muted/50 [&_pre]:p-4 [&_pre]:font-mono [&_pre]:text-sm [&_pre[data-title]]:before:mb-3 [&_pre[data-title]]:before:block [&_pre[data-title]]:before:border-b [&_pre[data-title]]:before:border-border [&_pre[data-title]]:before:pb-2 [&_pre[data-title]]:before:text-xs [&_pre[data-title]]:before:font-semibold [&_pre[data-title]]:before:text-muted-foreground [&_pre[data-title]]:before:content-[attr(data-title)] [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_strong]:font-semibold [&_table]:my-4 [&_table]:w-full [&_table]:border-collapse [&_table]:overflow-hidden [&_table]:rounded-lg [&_td]:border [&_td]:border-border [&_td]:p-2 [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:p-2 [&_th]:text-left [&_thead]:bg-muted [&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-6";
 
@@ -99,6 +100,28 @@ function getAttr(rawTag: string, name: string) {
   return match?.[2] ?? match?.[3] ?? match?.[4] ?? "";
 }
 
+function normalizeAlignment(value: string) {
+  const align = value.trim().toLowerCase();
+  return align === "center" || align === "right" ? align : align === "left" ? "left" : "";
+}
+
+function normalizeImageWidth(value: string) {
+  const width = Number.parseInt(value.trim(), 10);
+  if (!Number.isFinite(width)) return "";
+  return String(Math.max(10, Math.min(100, width)));
+}
+
+function alignmentAttributes(tag: string, rawTag: string) {
+  if (!alignableTags.has(tag)) return "";
+  const align = normalizeAlignment(getAttr(rawTag, "data-align") || getAttr(rawTag, "align"));
+  if (!align) return "";
+  if (tag === "table" || tag === "pre") {
+    const margin = align === "center" ? "margin-left:auto;margin-right:auto;" : align === "right" ? "margin-left:auto;margin-right:0;" : "margin-left:0;margin-right:auto;";
+    return ` data-align="${align}" style="${margin}"`;
+  }
+  return ` data-align="${align}" style="text-align:${align};"`;
+}
+
 function isSafeHttpUrl(value: string) {
   try {
     const url = new URL(value);
@@ -142,7 +165,11 @@ function sanitizeOpeningTag(rawTag: string, tag: string) {
     const src = getAttr(rawTag, "src");
     if (!isSafeHttpUrl(src)) return "";
     const alt = getAttr(rawTag, "alt");
-    return `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}">`;
+    const width = normalizeImageWidth(getAttr(rawTag, "data-width") || getAttr(rawTag, "width"));
+    const widthAttrs = width
+      ? ` data-width="${width}" style="width:${width}%;max-width:100%;height:auto;"`
+      : "";
+    return `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}"${widthAttrs}>`;
   }
 
   if (tag === "iframe") {
@@ -154,10 +181,10 @@ function sanitizeOpeningTag(rawTag: string, tag: string) {
 
   if (tag === "pre") {
     const title = decodeBasicEntities(getAttr(rawTag, "data-title")).trim().slice(0, 120);
-    return title ? `<pre data-title="${escapeHtml(title)}">` : "<pre>";
+    return `<pre${title ? ` data-title="${escapeHtml(title)}"` : ""}${alignmentAttributes(tag, rawTag)}>`;
   }
 
-  return `<${tag}>`;
+  return `<${tag}${alignmentAttributes(tag, rawTag)}>`;
 }
 
 function addHeadingIds(html: string) {
