@@ -252,6 +252,38 @@ export function RichTextEditor({
     emitChange();
   }
 
+  function applyParagraphBlock() {
+    restoreSavedSelection();
+    const editor = editorRef.current;
+    const selected = getSelectedElement();
+    const block = selected?.closest("h2, h3, h4, blockquote, div");
+
+    if (editor && block && editor.contains(block) && block !== editor) {
+      const paragraph = document.createElement("p");
+      const align = block.getAttribute("data-align");
+      while (block.firstChild) {
+        paragraph.appendChild(block.firstChild);
+      }
+      if (align) {
+        paragraph.setAttribute("data-align", align);
+        paragraph.setAttribute("style", `text-align:${align};`);
+      }
+      block.replaceWith(paragraph);
+
+      const range = document.createRange();
+      range.selectNodeContents(paragraph);
+      range.collapse(false);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      savedRangeRef.current = range.cloneRange();
+      emitChange();
+      return;
+    }
+
+    runCommand("formatBlock", "p");
+  }
+
   function normalizeWidthInput(value: string) {
     const width = Number.parseInt(value, 10);
     if (!Number.isFinite(width)) return "100";
@@ -527,7 +559,7 @@ export function RichTextEditor({
             aria-label="Paragraph"
             pressed={activeFormats.block === "p" || activeFormats.block === "div"}
             onMouseDown={(event) => event.preventDefault()}
-            onPressedChange={() => runCommand("formatBlock", "p")}
+            onPressedChange={applyParagraphBlock}
           >
             P
           </ToggleGroupItem>
