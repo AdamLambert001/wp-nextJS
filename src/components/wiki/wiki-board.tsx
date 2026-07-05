@@ -492,8 +492,10 @@ function WikiSidebar({
 }) {
   const [newDocumentTarget, setNewDocumentTarget] = useState<NewDocumentTarget | null>(null);
   const [newDocumentTitle, setNewDocumentTitle] = useState("");
+  const [editCategoryIndex, setEditCategoryIndex] = useState<number | null>(null);
   const [deleteDocumentTarget, setDeleteDocumentTarget] = useState<DocumentLocation | null>(null);
   const [dragItem, setDragItem] = useState<WikiDragItem | null>(null);
+  const editingCategory = editCategoryIndex === null ? null : tree.categories[editCategoryIndex] ?? null;
 
   function startDrag(event: DragEvent<HTMLElement>, item: WikiDragItem) {
     setDragItem(item);
@@ -574,6 +576,13 @@ function WikiSidebar({
 
   function updateCategory(categoryIndex: number, patch: Partial<WikiCategory>) {
     onTreeChange(replaceCategory(tree, categoryIndex, { ...tree.categories[categoryIndex], ...patch }));
+  }
+
+  function updateCategoryTitle(categoryIndex: number, title: string) {
+    updateCategory(categoryIndex, {
+      title,
+      slug: slugifyInput(title) || `category_${categoryIndex + 1}`,
+    });
   }
 
   function updateSection(categoryIndex: number, sectionIndex: number, patch: Partial<WikiSection>) {
@@ -679,14 +688,18 @@ function WikiSidebar({
               </div>
               <Input
                 value={category.title}
-                onChange={(event) => updateCategory(categoryIndex, { title: event.target.value })}
+                onChange={(event) => updateCategoryTitle(categoryIndex, event.target.value)}
                 placeholder="Category title"
               />
-              <Input
-                value={category.slug}
-                onChange={(event) => updateCategory(categoryIndex, { slug: event.target.value })}
-                placeholder="category_slug"
-              />
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                className="w-full"
+                onClick={() => setEditCategoryIndex(categoryIndex)}
+              >
+                Edit Cat
+              </Button>
               <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
@@ -884,32 +897,56 @@ function WikiSidebar({
                                 <SidebarMenu>
                                   {section.documents.map((document) => {
                                     const active = activeDocument?.slug === document.slug;
+                                    const hasHeadings = Boolean(document.headings?.length);
+                                    if (!active || !hasHeadings) {
+                                      return (
+                                        <SidebarMenuItem key={document.id || document.slug}>
+                                          <SidebarMenuButton
+                                            render={<Link href={`/wiki/${document.slug}`} />}
+                                            isActive={active}
+                                            tooltip={document.title}
+                                          >
+                                            {document.title}
+                                          </SidebarMenuButton>
+                                        </SidebarMenuItem>
+                                      );
+                                    }
+
                                     return (
                                       <SidebarMenuItem key={document.id || document.slug}>
-                                        <SidebarMenuButton
-                                          render={<Link href={`/wiki/${document.slug}`} />}
-                                          isActive={active}
-                                          tooltip={document.title}
-                                        >
-                                          {document.title}
-                                        </SidebarMenuButton>
-                                        {active && document.headings?.length ? (
-                                          <SidebarMenuSub>
-                                            {document.headings.map((heading) => (
-                                              <SidebarMenuSubItem key={heading.id}>
-                                                <SidebarMenuSubButton
-                                                  render={<Link href={`/wiki/${document.slug}#${heading.id}`} />}
-                                                  className={cn(
-                                                    heading.level === 3 && "pl-5",
-                                                    heading.level === 4 && "pl-7",
-                                                  )}
-                                                >
-                                                  {heading.text}
-                                                </SidebarMenuSubButton>
-                                              </SidebarMenuSubItem>
-                                            ))}
-                                          </SidebarMenuSub>
-                                        ) : null}
+                                        <Collapsible defaultOpen={active}>
+                                          <div className="flex items-center gap-1">
+                                            <SidebarMenuButton
+                                              render={<Link href={`/wiki/${document.slug}`} />}
+                                              isActive={active}
+                                              tooltip={document.title}
+                                              className="min-w-0 flex-1"
+                                            >
+                                              {document.title}
+                                            </SidebarMenuButton>
+                                            <CollapsibleTrigger className="rounded-md p-1 text-sidebar-foreground/60 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[panel-open]:[&_svg]:rotate-180">
+                                              <ChevronDownIcon className="size-3.5 transition-transform" />
+                                              <span className="sr-only">Toggle {document.title} headings</span>
+                                            </CollapsibleTrigger>
+                                          </div>
+                                          <CollapsibleContent>
+                                            <SidebarMenuSub>
+                                              {document.headings?.map((heading) => (
+                                                <SidebarMenuSubItem key={heading.id}>
+                                                  <SidebarMenuSubButton
+                                                    render={<Link href={`/wiki/${document.slug}#${heading.id}`} />}
+                                                    className={cn(
+                                                      heading.level === 3 && "pl-5",
+                                                      heading.level === 4 && "pl-7",
+                                                    )}
+                                                  >
+                                                    {heading.text}
+                                                  </SidebarMenuSubButton>
+                                                </SidebarMenuSubItem>
+                                              ))}
+                                            </SidebarMenuSub>
+                                          </CollapsibleContent>
+                                        </Collapsible>
                                       </SidebarMenuItem>
                                     );
                                   })}
@@ -995,6 +1032,52 @@ function WikiSidebar({
               }}
             >
               Create document
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={Boolean(editingCategory)}
+        onOpenChange={(open) => {
+          if (!open) setEditCategoryIndex(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit category details</DialogTitle>
+            <DialogDescription>
+              Adjust the URL slug and optional description shown on wiki home cards.
+            </DialogDescription>
+          </DialogHeader>
+          {editingCategory && editCategoryIndex !== null ? (
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="wiki-category-slug">Slug</Label>
+                <Input
+                  id="wiki-category-slug"
+                  value={editingCategory.slug}
+                  onChange={(event) =>
+                    updateCategory(editCategoryIndex, { slug: slugifyInput(event.target.value) })
+                  }
+                  placeholder="category_slug"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="wiki-category-description">Description</Label>
+                <Textarea
+                  id="wiki-category-description"
+                  value={editingCategory.summary}
+                  onChange={(event) =>
+                    updateCategory(editCategoryIndex, { summary: event.target.value })
+                  }
+                  placeholder="Optional description shown on the wiki home card"
+                />
+              </div>
+            </div>
+          ) : null}
+          <DialogFooter>
+            <Button type="button" onClick={() => setEditCategoryIndex(null)}>
+              Done
             </Button>
           </DialogFooter>
         </DialogContent>

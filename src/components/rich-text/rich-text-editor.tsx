@@ -44,6 +44,7 @@ import {
 } from "@/lib/rich-text/sanitize";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+import { useImageUpload } from "@/lib/edgestore/use-image-upload";
 
 type ActiveFormats = {
   bold: boolean;
@@ -98,6 +99,8 @@ export function RichTextEditor({
   const [codeTitle, setCodeTitle] = useState("");
   const [codeTitleDraft, setCodeTitleDraft] = useState("");
   const [codeText, setCodeText] = useState("");
+  const [pastingImages, setPastingImages] = useState(false);
+  const uploadImage = useImageUpload();
 
   const saveCurrentSelection = useCallback(() => {
     if (typeof document === "undefined") return;
@@ -315,13 +318,42 @@ export function RichTextEditor({
     }
   }
 
+  async function uploadAndInsertPastedImages(files: File[]) {
+    if (!files.length) return;
+    setPastingImages(true);
+
+    try {
+      for (const file of files) {
+        const url = await uploadImage(file, "wiki");
+        insertHtml(`<figure><img src="${escapeHtml(url)}" alt="" data-width="100"></figure>`);
+      }
+      toast.success(files.length === 1 ? "Image pasted." : `${files.length} images pasted.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Image paste upload failed.");
+    } finally {
+      setPastingImages(false);
+    }
+  }
+
   function handlePaste(event: ReactClipboardEvent<HTMLDivElement>) {
+    const pastedImages = Array.from(event.clipboardData.items)
+      .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
+      .map((item) => item.getAsFile())
+      .filter((file): file is File => Boolean(file));
+
+    if (pastedImages.length) {
+      event.preventDefault();
+      saveCurrentSelection();
+      void uploadAndInsertPastedImages(pastedImages);
+      return;
+    }
+
     event.preventDefault();
     const html = event.clipboardData.getData("text/html");
     const text = event.clipboardData.getData("text/plain");
     const nextHtml = html
       ? sanitizeRichTextMarkup(html)
-      : text.replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r?\n/g, "<br>");
+      : escapeHtml(text).replace(/\r?\n/g, "<br>");
     document.execCommand("insertHTML", false, nextHtml);
     emitChange();
   }
@@ -734,6 +766,10 @@ export function RichTextEditor({
           Table
         </Button>
       </div>
+
+      {pastingImages ? (
+        <p className="text-xs text-muted-foreground">Uploading pasted image to EdgeStore...</p>
+      ) : null}
 
       <div
         ref={editorRef}
