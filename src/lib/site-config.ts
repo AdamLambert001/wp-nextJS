@@ -39,6 +39,11 @@ export const headerNav: readonly NavItem[] = [
         description: "Background, assets, and campaign intel.",
       },
       {
+        label: "Wiki",
+        href: "/wiki",
+        description: "Unit documentation, guides, and reference material.",
+      },
+      {
         label: "Admin Departments",
         href: "/admin-departments",
         description: "Unit admin positions and assignments.",
@@ -87,6 +92,13 @@ export const navSections: readonly PanelSection[] = [
     title: "Unit Lore",
     description: "Background, assets, and campaign intel.",
     href: "/lore",
+    status: "available",
+  },
+  {
+    label: "Wiki",
+    title: "Wiki",
+    description: "Unit documentation, guides, and reference material.",
+    href: "/wiki",
     status: "available",
   },
   {

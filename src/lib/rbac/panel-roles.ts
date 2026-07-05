@@ -4,6 +4,7 @@ export const PanelRole = {
   ADMIN: "admin",
   TEAM_LEAD: "team_lead",
   SQUAD_LEAD: "squad_lead",
+  RECRUITER: "recruiter",
   ORBAT_ADMIN: "orbat_admin",
   OPS_ADMIN: "ops_admin",
 } as const;
@@ -22,13 +23,18 @@ export const PANEL_ROLE_OPTIONS: readonly {
   },
   {
     id: PanelRole.TEAM_LEAD,
-    label: "Team Lead",
-    description: "Trainer / team lead service records access.",
+    label: "Trainer",
+    description: "Trainer service records access and trainer-only wiki pages.",
+  },
+  {
+    id: PanelRole.RECRUITER,
+    label: "Recruiter",
+    description: "Recruiter service records access and recruiter-only wiki pages.",
   },
   {
     id: PanelRole.SQUAD_LEAD,
-    label: "Squad Lead",
-    description: "Squad-level edits and ORBAT position assignment.",
+    label: "Squad Leader",
+    description: "Squad-level edits, ORBAT position assignment, and squad leader wiki pages.",
   },
   {
     id: PanelRole.ORBAT_ADMIN,
@@ -38,8 +44,8 @@ export const PANEL_ROLE_OPTIONS: readonly {
   },
   {
     id: PanelRole.OPS_ADMIN,
-    label: "Ops Admin",
-    description: "Create and manage campaigns, operations, and unit lore.",
+    label: "Zeus",
+    description: "Create and manage campaigns, operations, lore, and Zeus-only wiki pages.",
   },
 ] as const;
 
@@ -70,6 +76,10 @@ export function discordFlagsToPanelRoles(flags: DiscordPermissionFlags): PanelRo
     roles.push(PanelRole.TEAM_LEAD);
   }
 
+  if (flags.srRecruiter) {
+    roles.push(PanelRole.RECRUITER);
+  }
+
   if (flags.srSquadLeader) {
     roles.push(PanelRole.SQUAD_LEAD);
   }
@@ -88,6 +98,7 @@ export function panelRolesToDiscordFields(roles: readonly PanelRole[]) {
     srAdmin: roleSet.has(PanelRole.ADMIN) || roleSet.has(PanelRole.ORBAT_ADMIN),
     canManageServer: roleSet.has(PanelRole.ADMIN),
     srTrainer: roleSet.has(PanelRole.TEAM_LEAD),
+    srRecruiter: roleSet.has(PanelRole.RECRUITER),
     srSquadLeader: roleSet.has(PanelRole.SQUAD_LEAD),
     srZeus: roleSet.has(PanelRole.OPS_ADMIN),
   };

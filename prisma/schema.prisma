@@ -394,6 +394,50 @@ model LoreAsset {
   @@map("lore_assets")
 }
 
+model WikiCategory {
+  id            String        @id @default(cuid())
+  title         String
+  slug          String        @unique
+  summary       String        @default("")
+  bodyHtml      String        @default("") @map("body_html")
+  coverImageUrl String        @default("") @map("cover_image_url")
+  requiredRole  String        @default("public") @map("required_role")
+  sortOrder     Int           @default(0) @map("sort_order")
+  sections      WikiSection[]
+
+  @@map("wiki_categories")
+}
+
+model WikiSection {
+  id         String         @id @default(cuid())
+  categoryId String         @map("category_id")
+  title      String
+  slug       String
+  sortOrder  Int            @default(0) @map("sort_order")
+  category   WikiCategory   @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  documents  WikiDocument[]
+
+  @@unique([categoryId, slug])
+  @@map("wiki_sections")
+}
+
+model WikiDocument {
+  id            String      @id @default(cuid())
+  sectionId     String      @map("section_id")
+  title         String
+  slug          String      @unique
+  summary       String      @default("")
+  bodyHtml      String      @default("") @map("body_html")
+  coverImageUrl String      @default("") @map("cover_image_url")
+  requiredRole  String      @default("public") @map("required_role")
+  sortOrder     Int         @default(0) @map("sort_order")
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+  section       WikiSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  @@map("wiki_documents")
+}
+
 model AuthUser {
   id            String        @id
   name          String

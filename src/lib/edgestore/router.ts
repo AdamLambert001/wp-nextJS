@@ -45,18 +45,18 @@ export const edgeStoreRouter = es.router({
     })
     .input(
       z.object({
-        folder: z.enum(["lore", "medals", "ranks", "home", "orbat"]),
+        folder: z.enum(["lore", "medals", "ranks", "home", "orbat", "wiki"]),
       }),
     )
     .path(({ input }) => [{ folder: input.folder }])
     .beforeUpload(({ ctx, input }) => {
-      if (input.folder === "lore") {
+      if (input.folder === "lore" || input.folder === "wiki") {
         return ctx.uploadTier === "full" || ctx.uploadTier === "lore";
       }
       return ctx.uploadTier === "full";
     })
     .beforeDelete(({ ctx, fileInfo }) => {
-      if (fileInfo.path.folder === "lore") {
+      if (fileInfo.path.folder === "lore" || fileInfo.path.folder === "wiki") {
         return ctx.uploadTier === "full" || ctx.uploadTier === "lore";
       }
       return ctx.uploadTier === "full";

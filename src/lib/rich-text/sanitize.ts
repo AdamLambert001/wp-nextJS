@@ -1,0 +1,229 @@
+import { slugifyInput } from "@/lib/sr-settings/slug";
+
+export type RichTextHeading = {
+  id: string;
+  text: string;
+  level: 2 | 3 | 4;
+};
+
+const allowedTags = new Set([
+  "a",
+  "b",
+  "blockquote",
+  "br",
+  "code",
+  "div",
+  "em",
+  "figure",
+  "h2",
+  "h3",
+  "h4",
+  "hr",
+  "i",
+  "iframe",
+  "img",
+  "li",
+  "ol",
+  "p",
+  "pre",
+  "s",
+  "strong",
+  "table",
+  "tbody",
+  "td",
+  "th",
+  "thead",
+  "tr",
+  "u",
+  "ul",
+]);
+
+const selfClosingTags = new Set(["br", "hr", "img"]);
+export const richTextClassName =
+  "max-w-none [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-4 [&_blockquote]:my-3 [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.9em] [&_figure]:my-4 [&_h2]:mb-3 [&_h2]:mt-6 [&_h2]:scroll-mt-24 [&_h2]:text-2xl [&_h2]:font-semibold [&_h3]:mb-2 [&_h3]:mt-5 [&_h3]:scroll-mt-24 [&_h3]:text-xl [&_h3]:font-semibold [&_h4]:mb-2 [&_h4]:mt-4 [&_h4]:scroll-mt-24 [&_h4]:font-semibold [&_hr]:my-4 [&_hr]:border-border [&_iframe]:aspect-video [&_iframe]:w-full [&_iframe]:rounded-lg [&_iframe]:border [&_iframe]:border-border [&_img]:my-4 [&_img]:max-h-[520px] [&_img]:rounded-lg [&_img]:border [&_img]:border-border [&_img]:object-contain [&_li]:mt-1 [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-2 [&_pre]:my-0 [&_pre]:overflow-x-auto [&_pre]:whitespace-pre-wrap [&_pre]:rounded-b-lg [&_pre]:bg-muted/50 [&_pre]:p-4 [&_pre]:font-mono [&_pre]:text-sm [&_pre[data-title]]:before:mb-3 [&_pre[data-title]]:before:block [&_pre[data-title]]:before:border-b [&_pre[data-title]]:before:border-border [&_pre[data-title]]:before:pb-2 [&_pre[data-title]]:before:text-xs [&_pre[data-title]]:before:font-semibold [&_pre[data-title]]:before:text-muted-foreground [&_pre[data-title]]:before:content-[attr(data-title)] [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_strong]:font-semibold [&_table]:my-4 [&_table]:w-full [&_table]:border-collapse [&_table]:overflow-hidden [&_table]:rounded-lg [&_td]:border [&_td]:border-border [&_td]:p-2 [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:p-2 [&_th]:text-left [&_thead]:bg-muted [&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-6";
+
+export function escapeHtml(value: string) {
+  return String(value || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+export function enhanceCodeBlocks(html: string) {
+  return html.replace(
+    /<pre(?:\s+data-title="([^"]*)")?><code>([\s\S]*?)<\/code><\/pre>/gi,
+    (_match, title: string | undefined, code: string) => (
+      `<div class="rich-code-card">` +
+      `<div class="rich-code-card__header">` +
+      `<span class="rich-code-card__title">${title?.trim() || "Code"}</span>` +
+      `<span class="rich-code-card__actions">` +
+      `<button type="button" data-copy-code>Copy</button>` +
+      `<button type="button" data-download-code>Download</button>` +
+      `</span>` +
+      `</div>` +
+      `<pre><code>${code}</code></pre>` +
+      `</div>`
+    ),
+  );
+}
+
+export function formatCodeBlockText(value: string) {
+  return escapeHtml(value.trimEnd()).replace(/\r\n?/g, "\n").replace(/\n/g, "<br>");
+}
+
+function escapeTextSegment(value: string) {
+  return String(value || "").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function decodeBasicEntities(value: string) {
+  return value
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, "\"")
+    .replace(/&#39;/g, "'");
+}
+
+function stripTags(value: string) {
+  return decodeBasicEntities(value.replace(/<[^>]+>/g, ""))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function getAttr(rawTag: string, name: string) {
+  const pattern = new RegExp(`${name}\\s*=\\s*("([^"]*)"|'([^']*)'|([^\\s"'=<>` + "`" + `]+))`, "i");
+  const match = rawTag.match(pattern);
+  return match?.[2] ?? match?.[3] ?? match?.[4] ?? "";
+}
+
+function isSafeHttpUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+export function getYouTubeEmbedUrl(input: string): string {
+  try {
+    const url = new URL(input.trim());
+    let videoId = "";
+    if (url.hostname === "youtu.be") {
+      videoId = url.pathname.replace(/^\//, "").split("/")[0] ?? "";
+    } else if (url.hostname.endsWith("youtube.com")) {
+      if (url.pathname.startsWith("/watch")) {
+        videoId = url.searchParams.get("v") ?? "";
+      } else if (url.pathname.startsWith("/shorts/") || url.pathname.startsWith("/embed/")) {
+        videoId = url.pathname.split("/")[2] ?? "";
+      }
+    }
+
+    return /^[a-zA-Z0-9_-]{6,}$/.test(videoId)
+      ? `https://www.youtube-nocookie.com/embed/${videoId}`
+      : "";
+  } catch {
+    return "";
+  }
+}
+
+function sanitizeOpeningTag(rawTag: string, tag: string) {
+  if (tag === "a") {
+    const href = getAttr(rawTag, "href");
+    return isSafeHttpUrl(href)
+      ? `<a href="${escapeHtml(href)}" target="_blank" rel="noreferrer">`
+      : "<a>";
+  }
+
+  if (tag === "img") {
+    const src = getAttr(rawTag, "src");
+    if (!isSafeHttpUrl(src)) return "";
+    const alt = getAttr(rawTag, "alt");
+    return `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}">`;
+  }
+
+  if (tag === "iframe") {
+    const src = getYouTubeEmbedUrl(getAttr(rawTag, "src"));
+    return src
+      ? `<iframe src="${escapeHtml(src)}" title="YouTube video" loading="lazy" allowfullscreen></iframe>`
+      : "";
+  }
+
+  if (tag === "pre") {
+    const title = decodeBasicEntities(getAttr(rawTag, "data-title")).trim().slice(0, 120);
+    return title ? `<pre data-title="${escapeHtml(title)}">` : "<pre>";
+  }
+
+  return `<${tag}>`;
+}
+
+function addHeadingIds(html: string) {
+  const seen = new Map<string, number>();
+
+  return html.replace(/<(h[234])>([\s\S]*?)<\/\1>/gi, (_match, tagName: string, content: string) => {
+    const text = stripTags(content);
+    const base = slugifyInput(text) || "section";
+    const count = seen.get(base) ?? 0;
+    seen.set(base, count + 1);
+    const id = count === 0 ? base : `${base}_${count + 1}`;
+    return `<${tagName.toLowerCase()} id="${id}">${content}</${tagName.toLowerCase()}>`;
+  });
+}
+
+export function sanitizeRichTextMarkup(value: string, options?: { addHeadingIds?: boolean }) {
+  const raw = String(value || "");
+
+  if (!/<\/?[a-z][\s\S]*>/i.test(raw)) {
+    return escapeHtml(raw).replace(/\r?\n/g, "<br>");
+  }
+
+  const tagPattern = /<\/?([a-z][a-z0-9]*)(?:\s[^>]*)?\/?>/gi;
+  let clean = "";
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = tagPattern.exec(raw)) !== null) {
+    const tag = match[1]?.toLowerCase() ?? "";
+    clean += escapeTextSegment(raw.slice(lastIndex, match.index));
+
+    if (allowedTags.has(tag)) {
+      const closing = match[0].startsWith("</");
+      if (closing && !selfClosingTags.has(tag)) {
+        clean += `</${tag}>`;
+      } else {
+        clean += sanitizeOpeningTag(match[0], tag);
+      }
+    }
+
+    lastIndex = match.index + match[0].length;
+  }
+
+  clean += escapeTextSegment(raw.slice(lastIndex));
+  return options?.addHeadingIds ? addHeadingIds(clean) : clean;
+}
+
+export function normalizeEditorHtml(value: string) {
+  return sanitizeRichTextMarkup(value)
+    .replace(/^(<br>|\s|&nbsp;)*$/i, "")
+    .trim();
+}
+
+export function extractRichTextHeadings(value: string): RichTextHeading[] {
+  const html = sanitizeRichTextMarkup(value, { addHeadingIds: true });
+  const headings: RichTextHeading[] = [];
+  const pattern = /<h([234]) id="([^"]+)">([\s\S]*?)<\/h\1>/gi;
+  let match: RegExpExecArray | null;
+
+  while ((match = pattern.exec(html)) !== null) {
+    headings.push({
+      level: Number(match[1]) as 2 | 3 | 4,
+      id: match[2] ?? "",
+      text: stripTags(match[3] ?? ""),
+    });
+  }
+
+  return headings.filter((heading) => heading.id && heading.text);
+}

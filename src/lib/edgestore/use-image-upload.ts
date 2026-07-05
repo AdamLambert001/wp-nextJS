@@ -3,7 +3,7 @@
 import { useCallback } from "react";
 import { useEdgeStore } from "@/lib/edgestore";
 
-export type ImageUploadFolder = "lore" | "medals" | "ranks" | "home" | "orbat";
+export type ImageUploadFolder = "lore" | "medals" | "ranks" | "home" | "orbat" | "wiki";
 
 type ImageUploadOptions = {
   onProgressChange?: (progress: number) => void;

@@ -4,6 +4,7 @@ import Link from "next/link";
 import {
   BookOpenIcon,
   Building2Icon,
+  FileTextIcon,
   RadioIcon,
   ServerIcon,
   ShieldIcon,
@@ -26,6 +27,7 @@ const dropdownIcons: Record<string, LucideIcon> = {
   Radios: RadioIcon,
   Servers: ServerIcon,
   Lore: BookOpenIcon,
+  Wiki: FileTextIcon,
   "Admin Departments": Building2Icon,
 };
 
