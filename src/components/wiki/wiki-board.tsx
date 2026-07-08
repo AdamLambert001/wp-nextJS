@@ -1115,11 +1115,19 @@ function WikiSidebar({
 function WikiDocumentView({
   document,
   canEdit,
+  editing,
+  saving,
   onEdit,
+  onCancelEdit,
+  onSave,
 }: {
   document: WikiDocument | null;
   canEdit: boolean;
+  editing: boolean;
+  saving: boolean;
   onEdit: () => void;
+  onCancelEdit: () => void;
+  onSave: (document: WikiDocument) => void;
 }) {
   if (!document) {
     return (
@@ -1131,6 +1139,18 @@ function WikiDocumentView({
           A wiki editor can add the first category, subcategory, and document from the sidebar.
         </CardContent>
       </Card>
+    );
+  }
+
+  if (editing) {
+    return (
+      <WikiDocumentInlineEditor
+        key={document.id || document.slug}
+        document={document}
+        saving={saving}
+        onCancel={onCancelEdit}
+        onSave={onSave}
+      />
     );
   }
 
@@ -1352,36 +1372,29 @@ function WikiCategoryView({
   );
 }
 
-function DocumentEditorDialog({
-  open,
+function WikiDocumentInlineEditor({
   document,
   saving,
-  onOpenChange,
+  onCancel,
   onSave,
 }: {
-  open: boolean;
-  document: WikiDocument | null;
+  document: WikiDocument;
   saving: boolean;
-  onOpenChange: (open: boolean) => void;
+  onCancel: () => void;
   onSave: (document: WikiDocument) => void;
 }) {
-  const [draft, setDraft] = useState<WikiDocument | null>(document);
-
-  if (!draft) return null;
+  const [draft, setDraft] = useState<WikiDocument>(document);
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(nextOpen) => {
-        setDraft(document);
-        onOpenChange(nextOpen);
-      }}
-    >
-      <DialogContent className="max-h-[92vh] max-w-[calc(100%-2rem)] overflow-y-auto sm:max-w-5xl">
-        <DialogHeader>
-          <DialogTitle>Edit document</DialogTitle>
-          <DialogDescription>Edit only this document. Categories and subcategories are managed in the sidebar.</DialogDescription>
-        </DialogHeader>
+    <article className="space-y-6">
+      <Card>
+        <CardHeader className="space-y-2">
+          <CardTitle>Edit document</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            Edit this document in place. Categories and subcategories are managed in the sidebar.
+          </p>
+        </CardHeader>
+        <CardContent>
         <div className="space-y-4">
           <div className="grid gap-3 md:grid-cols-2">
             <div className="space-y-2">
@@ -1440,16 +1453,17 @@ function DocumentEditorDialog({
             />
           </div>
         </div>
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="outline" onClick={onCancel} disabled={saving}>
             Cancel
           </Button>
           <Button type="button" onClick={() => onSave(draft)} disabled={saving}>
             {saving ? "Saving..." : "Save document"}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </div>
+        </CardContent>
+      </Card>
+    </article>
   );
 }
 
@@ -1554,7 +1568,7 @@ export function WikiBoard({
 }: WikiBoardProps) {
   const [tree, setTree] = useState(initialTree);
   const [structureDraft, setStructureDraft] = useState<WikiTree | null>(null);
-  const [documentDialogOpen, setDocumentDialogOpen] = useState(false);
+  const [documentEditSlug, setDocumentEditSlug] = useState<string | null>(null);
   const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [saving, startSaving] = useTransition();
@@ -1620,7 +1634,7 @@ export function WikiBoard({
       ...document,
       needsReview: reviewByDefault ? true : document.needsReview,
     });
-    persistTree(nextTree, () => setDocumentDialogOpen(false));
+    persistTree(nextTree, () => setDocumentEditSlug(null));
   }
 
   function saveCategory(category: WikiCategory) {
@@ -1688,19 +1702,14 @@ export function WikiBoard({
           <WikiDocumentView
             document={activeDocument}
             canEdit={canEdit && !structureDraft}
-            onEdit={() => setDocumentDialogOpen(true)}
+            editing={documentEditSlug === activeDocument?.slug && canEdit && !structureDraft}
+            saving={saving}
+            onEdit={() => setDocumentEditSlug(activeDocument?.slug ?? null)}
+            onCancelEdit={() => setDocumentEditSlug(null)}
+            onSave={saveDocument}
           />
         )}
       </SidebarInset>
-      {documentDialogOpen ? (
-        <DocumentEditorDialog
-          open={documentDialogOpen}
-          document={activeDocument}
-          saving={saving}
-          onOpenChange={setDocumentDialogOpen}
-          onSave={saveDocument}
-        />
-      ) : null}
       {categoryDialogOpen ? (
         <CategoryEditorDialog
           open={categoryDialogOpen}
