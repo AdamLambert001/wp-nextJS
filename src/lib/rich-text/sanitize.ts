@@ -94,6 +94,14 @@ function stripTags(value: string) {
     .trim();
 }
 
+export function stripClipboardMarkers(value: string) {
+  return String(value || "")
+    .replace(/<!--\s*(?:Start|End)(?:Fragment|Selection|Element)\s*-->/gi, "")
+    .replace(/&lt;!--\s*(?:Start|End)(?:Fragment|Selection|Element)\s*--&gt;/gi, "")
+    .replace(/<\/?\s*(?:Start|End)(?:Fragment|Selection|Element)\s*\/?\s*>/gi, "")
+    .replace(/&lt;\/?\s*(?:Start|End)(?:Fragment|Selection|Element)\s*\/?\s*&gt;/gi, "");
+}
+
 function getAttr(rawTag: string, name: string) {
   const pattern = new RegExp(`${name}\\s*=\\s*("([^"]*)"|'([^']*)'|([^\\s"'=<>` + "`" + `]+))`, "i");
   const match = rawTag.match(pattern);
@@ -201,7 +209,7 @@ function addHeadingIds(html: string) {
 }
 
 export function sanitizeRichTextMarkup(value: string, options?: { addHeadingIds?: boolean }) {
-  const raw = String(value || "");
+  const raw = stripClipboardMarkers(value);
 
   if (!/<\/?[a-z][\s\S]*>/i.test(raw)) {
     return escapeHtml(raw).replace(/\r?\n/g, "<br>");

@@ -41,6 +41,7 @@ import {
   normalizeEditorHtml,
   richTextClassName,
   sanitizeRichTextMarkup,
+  stripClipboardMarkers,
 } from "@/lib/rich-text/sanitize";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -350,7 +351,7 @@ export function RichTextEditor({
 
     event.preventDefault();
     const html = event.clipboardData.getData("text/html");
-    const text = event.clipboardData.getData("text/plain");
+    const text = stripClipboardMarkers(event.clipboardData.getData("text/plain"));
     const nextHtml = html
       ? sanitizeRichTextMarkup(html)
       : escapeHtml(text).replace(/\r?\n/g, "<br>");

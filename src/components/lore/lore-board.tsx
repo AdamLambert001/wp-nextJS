@@ -34,6 +34,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { requestJson } from "@/lib/client/request-json";
 import { ImageUrlOrUpload } from "@/components/edgestore/image-url-or-upload";
+import { siteConfig } from "@/lib/site-config";
 import type { LoreAsset, UnitLore } from "@/lib/lore/types";
 import type { SrCapabilities } from "@/lib/sr-settings/types";
 
@@ -51,6 +52,31 @@ function groupAssetsByCategory(lore: UnitLore) {
     groups.set(asset.category, list);
   }
   return groups;
+}
+
+function slugifyLoreAssetTitle(title: string) {
+  const slug = String(title || "")
+    .trim()
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+  return slug || "asset";
+}
+
+function buildAssetSlugMap(assets: LoreAsset[]) {
+  const counts = new Map<string, number>();
+  const slugs = new Map<string, string>();
+
+  for (const asset of assets) {
+    const baseSlug = slugifyLoreAssetTitle(asset.title);
+    const count = counts.get(baseSlug) ?? 0;
+    counts.set(baseSlug, count + 1);
+    slugs.set(asset.id, count === 0 ? baseSlug : `${baseSlug}-${count + 1}`);
+  }
+
+  return slugs;
 }
 
 const allowedRichTextTags = new Set([
@@ -121,6 +147,66 @@ function normalizeEditorHtml(value: string) {
   return sanitizeRichTextMarkup(value)
     .replace(/^(<br\s*\/?>|\s|&nbsp;)*$/i, "")
     .trim();
+}
+
+function plainTextFromRichText(value: string) {
+  return sanitizeRichTextMarkup(value)
+    .replace(/<\s*br\s*\/?>/gi, "\n")
+    .replace(/<\s*\/(p|div|h3|h4|li|blockquote)\s*>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, "\"")
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function loreAssetMetaDescription(asset: LoreAsset) {
+  const description = plainTextFromRichText(asset.description);
+  return description
+    ? description.slice(0, 180)
+    : `${asset.title} lore asset for ${siteConfig.siteTitle}.`;
+}
+
+function upsertMetaTag(
+  selector: string,
+  attributeName: "name" | "property",
+  attributeValue: string,
+  content: string,
+) {
+  let tag = document.head.querySelector<HTMLMetaElement>(selector);
+
+  if (!tag) {
+    tag = document.createElement("meta");
+    tag.setAttribute(attributeName, attributeValue);
+    document.head.appendChild(tag);
+  }
+
+  tag.setAttribute("content", content);
+}
+
+function updateClientLoreMetadata(asset: LoreAsset | null) {
+  const title = asset
+    ? `${asset.title} — Lore — ${siteConfig.siteTitle}`
+    : `Lore — ${siteConfig.siteTitle}`;
+  const description = asset
+    ? loreAssetMetaDescription(asset)
+    : "Background, assets, and campaign intel.";
+
+  document.title = title;
+  upsertMetaTag('meta[name="description"]', "name", "description", description);
+  upsertMetaTag('meta[property="og:title"]', "property", "og:title", title);
+  upsertMetaTag('meta[property="og:description"]', "property", "og:description", description);
+  upsertMetaTag('meta[name="twitter:title"]', "name", "twitter:title", title);
+  upsertMetaTag('meta[name="twitter:description"]', "name", "twitter:description", description);
+
+  if (asset?.pictureUrl) {
+    upsertMetaTag('meta[property="og:image"]', "property", "og:image", asset.pictureUrl);
+    upsertMetaTag('meta[name="twitter:image"]', "name", "twitter:image", asset.pictureUrl);
+  }
 }
 
 function RichTextContent({
@@ -410,6 +496,58 @@ export function LoreBoard() {
     () => (activeLore ? groupAssetsByCategory(activeLore) : new Map()),
     [activeLore],
   );
+  const assetSlugs = useMemo(
+    () => (activeLore ? buildAssetSlugMap(activeLore.assets) : new Map<string, string>()),
+    [activeLore],
+  );
+
+  const openAsset = useCallback(
+    (asset: LoreAsset, updateHash = true) => {
+      setSelectedAsset(asset);
+
+      if (!updateHash) return;
+
+      const slug = assetSlugs.get(asset.id);
+      if (!slug) return;
+
+      window.history.pushState(null, "", `${window.location.pathname}${window.location.search}#${slug}`);
+    },
+    [assetSlugs],
+  );
+
+  const clearAssetHash = useCallback(() => {
+    window.history.pushState(null, "", `${window.location.pathname}${window.location.search}`);
+  }, []);
+
+  const syncAssetFromHash = useCallback(() => {
+    if (!activeLore || editMode) return;
+
+    const hashSlug = decodeURIComponent(window.location.hash.replace(/^#/, "")).trim();
+    if (!hashSlug) {
+      setSelectedAsset(null);
+      return;
+    }
+
+    const matchingAsset = activeLore.assets.find((asset) => assetSlugs.get(asset.id) === hashSlug);
+    if (matchingAsset) {
+      openAsset(matchingAsset, false);
+    }
+  }, [activeLore, assetSlugs, editMode, openAsset]);
+
+  useEffect(() => {
+    void Promise.resolve().then(syncAssetFromHash);
+
+    window.addEventListener("hashchange", syncAssetFromHash);
+    window.addEventListener("popstate", syncAssetFromHash);
+    return () => {
+      window.removeEventListener("hashchange", syncAssetFromHash);
+      window.removeEventListener("popstate", syncAssetFromHash);
+    };
+  }, [syncAssetFromHash]);
+
+  useEffect(() => {
+    updateClientLoreMetadata(selectedAsset);
+  }, [selectedAsset]);
 
   async function handleSave() {
     if (!draft) return;
@@ -748,10 +886,11 @@ export function LoreBoard() {
                     <div className="grid gap-3 md:grid-cols-2">
                       {assets.map((asset: LoreAsset) => (
                         <button
+                          id={assetSlugs.get(asset.id)}
                           key={asset.id}
                           type="button"
                           className="grid grid-cols-[1fr_100px] gap-3 rounded-lg border border-border bg-background p-3 text-left transition-colors hover:border-muted-foreground/40"
-                          onClick={() => setSelectedAsset(asset)}
+                          onClick={() => openAsset(asset)}
                         >
                           <div className="min-w-0">
                             <p className="font-semibold">{asset.title}</p>
@@ -786,7 +925,14 @@ export function LoreBoard() {
         )}
       </div>
 
-      <Dialog open={Boolean(selectedAsset)} onOpenChange={(open) => !open && setSelectedAsset(null)}>
+      <Dialog
+        open={Boolean(selectedAsset)}
+        onOpenChange={(open) => {
+          if (open) return;
+          setSelectedAsset(null);
+          clearAssetHash();
+        }}
+      >
         <DialogContent className="flex h-[85vh] max-w-3xl flex-col gap-4 overflow-hidden p-6 sm:max-w-3xl">
           {selectedAsset ? (
             <>
