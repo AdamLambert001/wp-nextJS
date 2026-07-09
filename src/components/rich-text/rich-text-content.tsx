@@ -48,6 +48,17 @@ export function RichTextContent({
   async function handleClick(event: MouseEvent<HTMLDivElement>) {
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
+    const checklistItem = target.closest<HTMLLIElement>("ul[data-list='check'] > li");
+    if (checklistItem) {
+      const checked = checklistItem.getAttribute("data-checked") === "true";
+      if (checked) {
+        checklistItem.removeAttribute("data-checked");
+      } else {
+        checklistItem.setAttribute("data-checked", "true");
+      }
+      return;
+    }
+
     const button = target.closest<HTMLButtonElement>("[data-copy-code], [data-download-code]");
     if (!button) return;
 

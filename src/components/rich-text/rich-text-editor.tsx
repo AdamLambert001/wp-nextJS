@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ClipboardEvent as ReactClipboardEvent,
@@ -12,6 +13,7 @@ import {
   AlignCenterIcon,
   AlignLeftIcon,
   AlignRightIcon,
+  CircleIcon,
   Code2Icon,
   ImageIcon,
   LinkIcon,
@@ -54,6 +56,7 @@ type ActiveFormats = {
   strikeThrough: boolean;
   underline: boolean;
   unorderedList: boolean;
+  checklist: boolean;
   block: string;
 };
 
@@ -64,19 +67,28 @@ const emptyActiveFormats: ActiveFormats = {
   strikeThrough: false,
   underline: false,
   unorderedList: false,
+  checklist: false,
   block: "p",
+};
+
+export type WikiLinkOption = {
+  title: string;
+  href: string;
+  subtitle?: string;
 };
 
 type RichTextEditorProps = {
   value: string;
   onChange: (value: string) => void;
   minHeightClassName?: string;
+  wikiLinkOptions?: WikiLinkOption[];
 };
 
 export function RichTextEditor({
   value,
   onChange,
   minHeightClassName = "min-h-56",
+  wikiLinkOptions = [],
 }: RichTextEditorProps) {
   const editorRef = useRef<HTMLDivElement | null>(null);
   const savedRangeRef = useRef<Range | null>(null);
@@ -100,8 +112,27 @@ export function RichTextEditor({
   const [codeTitle, setCodeTitle] = useState("");
   const [codeTitleDraft, setCodeTitleDraft] = useState("");
   const [codeText, setCodeText] = useState("");
+  const [wikiLinkMenu, setWikiLinkMenu] = useState<{
+    query: string;
+    left: number;
+    top: number;
+  } | null>(null);
+  const [wikiLinkActiveIndex, setWikiLinkActiveIndex] = useState(0);
   const [pastingImages, setPastingImages] = useState(false);
   const uploadImage = useImageUpload();
+  const filteredWikiLinkOptions = useMemo(() => {
+    const query = wikiLinkMenu?.query.trim().toLowerCase() ?? "";
+    const options = query
+      ? wikiLinkOptions.filter(
+          (option) =>
+            option.title.toLowerCase().includes(query) ||
+            option.href.toLowerCase().includes(query) ||
+            option.subtitle?.toLowerCase().includes(query),
+        )
+      : wikiLinkOptions;
+
+    return options.slice(0, 8);
+  }, [wikiLinkMenu?.query, wikiLinkOptions]);
 
   const saveCurrentSelection = useCallback(() => {
     if (typeof document === "undefined") return;
@@ -136,6 +167,14 @@ export function RichTextEditor({
     const block = String(document.queryCommandValue("formatBlock") || "p")
       .replace(/[<>]/g, "")
       .toLowerCase();
+    const selection = window.getSelection();
+    const range = selection?.rangeCount ? selection.getRangeAt(0) : savedRangeRef.current;
+    const container = range?.commonAncestorContainer;
+    const element =
+      container?.nodeType === Node.ELEMENT_NODE
+        ? (container as Element)
+        : container?.parentElement ?? null;
+    const checklist = Boolean(element?.closest("ul[data-list='check']"));
 
     setActiveFormats({
       bold: document.queryCommandState("bold"),
@@ -144,6 +183,7 @@ export function RichTextEditor({
       strikeThrough: document.queryCommandState("strikeThrough"),
       underline: document.queryCommandState("underline"),
       unorderedList: document.queryCommandState("insertUnorderedList"),
+      checklist,
       block,
     });
   }, [saveCurrentSelection]);
@@ -171,6 +211,80 @@ export function RichTextEditor({
     },
     [emitChange, restoreSavedSelection],
   );
+
+  function getWikiLinkTriggerRange(sourceRange?: Range | null) {
+    const editor = editorRef.current;
+    const range = sourceRange ?? savedRangeRef.current;
+    if (!editor || !range?.collapsed || range.startContainer.nodeType !== Node.TEXT_NODE) return null;
+    if (!editor.contains(range.startContainer)) return null;
+
+    const textNode = range.startContainer;
+    const textBeforeCaret = textNode.textContent?.slice(0, range.startOffset) ?? "";
+    const match = textBeforeCaret.match(/(^|[\s(])@([^\n@]{0,60})$/);
+    if (!match) return null;
+
+    const query = match[2] ?? "";
+    const triggerRange = range.cloneRange();
+    triggerRange.setStart(textNode, textBeforeCaret.length - query.length - 1);
+    triggerRange.setEnd(textNode, range.startOffset);
+
+    return { range: triggerRange, query: query.trim() };
+  }
+
+  function updateWikiLinkMenu() {
+    if (!wikiLinkOptions.length) {
+      setWikiLinkMenu(null);
+      return;
+    }
+
+    const selection = window.getSelection();
+    const range = selection?.rangeCount ? selection.getRangeAt(0) : savedRangeRef.current;
+    const trigger = getWikiLinkTriggerRange(range);
+    if (!trigger) {
+      setWikiLinkMenu(null);
+      return;
+    }
+
+    const rect = trigger.range.getBoundingClientRect();
+    const hasMatches = wikiLinkOptions.some((option) => {
+      const query = trigger.query.toLowerCase();
+      return (
+        !query ||
+        option.title.toLowerCase().includes(query) ||
+        option.href.toLowerCase().includes(query) ||
+        option.subtitle?.toLowerCase().includes(query)
+      );
+    });
+    if (!hasMatches) {
+      setWikiLinkMenu(null);
+      return;
+    }
+
+    setWikiLinkActiveIndex(0);
+    setWikiLinkMenu({
+      query: trigger.query,
+      left: Math.max(8, rect.left),
+      top: rect.bottom + 6,
+    });
+  }
+
+  function insertWikiLink(option: WikiLinkOption) {
+    const trigger = getWikiLinkTriggerRange(savedRangeRef.current);
+    if (!trigger) return;
+
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(trigger.range);
+    document.execCommand(
+      "insertHTML",
+      false,
+      sanitizeRichTextMarkup(
+        `<a href="${escapeHtml(option.href)}" data-wiki-link="true">${escapeHtml(option.title)}</a>&nbsp;`,
+      ),
+    );
+    setWikiLinkMenu(null);
+    emitChange();
+  }
 
   const getSelectedCodeBlock = useCallback(() => {
     const editor = editorRef.current;
@@ -217,6 +331,7 @@ export function RichTextEditor({
   function normalizeLinkUrl(value: string) {
     const rawUrl = value.trim();
     if (!rawUrl) return "";
+    if (/^\/wiki(?:\/[a-z0-9_/-]+)?$/i.test(rawUrl)) return rawUrl;
     const withProtocol = /^[a-z][a-z0-9+.-]*:/i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
     try {
       const url = new URL(withProtocol);
@@ -309,8 +424,49 @@ export function RichTextEditor({
   }, [updateActiveFormats]);
 
   function handleKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (wikiLinkMenu && filteredWikiLinkOptions.length) {
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        setWikiLinkActiveIndex((index) => (index + 1) % filteredWikiLinkOptions.length);
+        return;
+      }
+      if (event.key === "ArrowUp") {
+        event.preventDefault();
+        setWikiLinkActiveIndex(
+          (index) => (index - 1 + filteredWikiLinkOptions.length) % filteredWikiLinkOptions.length,
+        );
+        return;
+      }
+      if (event.key === "Enter") {
+        event.preventDefault();
+        const option = filteredWikiLinkOptions[wikiLinkActiveIndex] ?? filteredWikiLinkOptions[0];
+        if (option) insertWikiLink(option);
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setWikiLinkMenu(null);
+        return;
+      }
+    }
+
     const modifier = event.ctrlKey || event.metaKey;
-    if (!modifier) return;
+    if (!modifier) {
+      if (event.key === "Enter" && !event.shiftKey) {
+        const checklistItem = getSelectedElement()?.closest<HTMLLIElement>("ul[data-list='check'] > li");
+        if (checklistItem) {
+          event.preventDefault();
+          if (isEmptyListItem(checklistItem)) {
+            exitChecklistAtItem(checklistItem);
+          } else {
+            insertEmptyChecklistItem(checklistItem);
+          }
+          emitChange();
+          return;
+        }
+      }
+      return;
+    }
 
     const key = event.key.toLowerCase();
     if (key === "b" || key === "i" || key === "u") {
@@ -389,8 +545,15 @@ export function RichTextEditor({
     const existingLink = selectedLinkRef.current;
     if (existingLink && editorRef.current?.contains(existingLink)) {
       existingLink.setAttribute("href", url);
-      existingLink.setAttribute("target", "_blank");
-      existingLink.setAttribute("rel", "noreferrer");
+      if (url.startsWith("/wiki")) {
+        existingLink.setAttribute("data-wiki-link", "true");
+        existingLink.removeAttribute("target");
+        existingLink.removeAttribute("rel");
+      } else {
+        existingLink.removeAttribute("data-wiki-link");
+        existingLink.setAttribute("target", "_blank");
+        existingLink.setAttribute("rel", "noreferrer");
+      }
       if (text) existingLink.textContent = text;
       emitChange();
       setLinkDialogOpen(false);
@@ -406,7 +569,11 @@ export function RichTextEditor({
       return;
     }
 
-    insertHtml(`<a href="${escapeHtml(url)}">${escapeHtml(linkLabel)}</a>`);
+    insertHtml(
+      url.startsWith("/wiki")
+        ? `<a href="${escapeHtml(url)}" data-wiki-link="true">${escapeHtml(linkLabel)}</a>`
+        : `<a href="${escapeHtml(url)}">${escapeHtml(linkLabel)}</a>`,
+    );
     setLinkText("");
     setLinkUrl("");
     setLinkDialogOpen(false);
@@ -519,6 +686,101 @@ export function RichTextEditor({
     );
   }
 
+  function isEmptyListItem(item: HTMLLIElement) {
+    return !item.textContent?.replace(/\u00a0/g, " ").replace(/\u200B/g, "").trim();
+  }
+
+  function placeCaretInElement(element: HTMLElement, atStart = false) {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    range.collapse(atStart);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    savedRangeRef.current = range.cloneRange();
+  }
+
+  function placeCaretInListItem(item: HTMLLIElement) {
+    placeCaretInElement(item);
+  }
+
+  function exitChecklistAtItem(checklistItem: HTMLLIElement) {
+    const list = checklistItem.closest("ul[data-list='check']");
+    if (!list || !editorRef.current?.contains(list)) return;
+
+    const isOnlyItem = list.querySelectorAll(":scope > li").length === 1;
+    checklistItem.remove();
+
+    const paragraph = document.createElement("p");
+    paragraph.innerHTML = "<br>";
+
+    if (isOnlyItem) {
+      list.replaceWith(paragraph);
+    } else {
+      list.after(paragraph);
+    }
+
+    placeCaretInElement(paragraph);
+  }
+
+  function insertEmptyChecklistItem(afterItem?: HTMLLIElement | null) {
+    const item = document.createElement("li");
+    item.innerHTML = "<br>";
+    if (afterItem?.parentElement) {
+      afterItem.after(item);
+    } else {
+      insertHtml(`<ul data-list="check"><li><br></li></ul>`);
+      const list = editorRef.current?.querySelector("ul[data-list='check']");
+      const createdItem = list?.querySelector("li");
+      if (createdItem instanceof HTMLLIElement) {
+        placeCaretInListItem(createdItem);
+      }
+      return;
+    }
+    placeCaretInListItem(item);
+  }
+
+  function applyChecklist() {
+    restoreSavedSelection();
+    const editor = editorRef.current;
+    if (!editor) return;
+
+    const selected = getSelectedElement();
+    const existingList = selected?.closest("ul, ol");
+
+    if (existingList?.matches("ul[data-list='check']")) {
+      existingList.removeAttribute("data-list");
+      emitChange();
+      return;
+    }
+
+    if (existingList?.matches("ul")) {
+      existingList.setAttribute("data-list", "check");
+      emitChange();
+      return;
+    }
+
+    if (existingList?.tagName.toLowerCase() === "ol") {
+      document.execCommand("insertUnorderedList", false);
+    } else if (!selected?.closest("ul[data-list='check']")) {
+      document.execCommand("insertUnorderedList", false);
+    }
+
+    const list = getSelectedElement()?.closest("ul");
+    if (list && editor.contains(list)) {
+      list.setAttribute("data-list", "check");
+      const item = list.querySelector("li");
+      if (item instanceof HTMLLIElement && !item.textContent?.trim() && !item.querySelector("br")) {
+        item.innerHTML = "<br>";
+      }
+      emitChange();
+      return;
+    }
+
+    insertEmptyChecklistItem();
+    emitChange();
+  }
+
   return (
     <div className="rounded-md border border-input bg-background">
       <div className="flex flex-wrap items-center gap-2 border-b border-border p-2">
@@ -575,6 +837,14 @@ export function RichTextEditor({
             onPressedChange={() => runCommand("insertOrderedList")}
           >
             1.
+          </ToggleGroupItem>
+          <ToggleGroupItem
+            aria-label="Circular checklist"
+            pressed={activeFormats.checklist}
+            onMouseDown={(event) => event.preventDefault()}
+            onPressedChange={applyChecklist}
+          >
+            <CircleIcon />
           </ToggleGroupItem>
           <ToggleGroupItem
             aria-label="Separator"
@@ -783,18 +1053,61 @@ export function RichTextEditor({
         role="textbox"
         aria-multiline="true"
         suppressContentEditableWarning
-        onInput={emitChange}
-        onBlur={emitChange}
+        onInput={() => {
+          emitChange();
+          updateWikiLinkMenu();
+        }}
+        onBlur={() => {
+          emitChange();
+          window.setTimeout(() => setWikiLinkMenu(null), 120);
+        }}
         onFocus={updateActiveFormats}
-        onKeyUp={saveCurrentSelection}
+        onKeyUp={() => {
+          saveCurrentSelection();
+          updateWikiLinkMenu();
+        }}
         onKeyDown={handleKeyDown}
         onClick={(event) => {
           selectedImageRef.current =
             event.target instanceof HTMLImageElement ? event.target : null;
+          updateWikiLinkMenu();
         }}
         onMouseUp={saveCurrentSelection}
         onPaste={handlePaste}
       />
+
+      {wikiLinkMenu && filteredWikiLinkOptions.length ? (
+        <div
+          className="fixed z-50 w-72 overflow-hidden rounded-md border border-border bg-popover text-popover-foreground shadow-md"
+          style={{ left: wikiLinkMenu.left, top: wikiLinkMenu.top }}
+          role="listbox"
+        >
+          <div className="border-b border-border px-3 py-2 text-xs text-muted-foreground">
+            Link a Wiki page
+          </div>
+          {filteredWikiLinkOptions.map((option, index) => (
+            <button
+              key={option.href}
+              type="button"
+              className={cn(
+                "flex w-full flex-col gap-0.5 px-3 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground",
+                index === wikiLinkActiveIndex && "bg-accent text-accent-foreground",
+              )}
+              onMouseDown={(event) => {
+                event.preventDefault();
+                insertWikiLink(option);
+              }}
+              role="option"
+              aria-selected={index === wikiLinkActiveIndex}
+            >
+              <span className="font-medium">{option.title}</span>
+              {option.subtitle ? (
+                <span className="text-xs text-muted-foreground">{option.subtitle}</span>
+              ) : null}
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       <Dialog open={imageDialogOpen} onOpenChange={setImageDialogOpen}>
         <DialogContent>
@@ -876,7 +1189,7 @@ export function RichTextEditor({
           <Input
             value={linkUrl}
             onChange={(event) => setLinkUrl(event.target.value)}
-            placeholder="https://example.com"
+            placeholder="https://example.com or /wiki/page"
           />
           <Button type="button" onClick={saveLink} disabled={!linkUrl.trim()}>
             Save link

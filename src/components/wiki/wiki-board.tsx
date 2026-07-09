@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Fragment,
   useMemo,
@@ -14,7 +15,7 @@ import { ChevronDownIcon, SearchIcon } from "lucide-react";
 import { saveWikiTreeAction } from "@/app/wiki/actions";
 import { ImageUrlOrUpload } from "@/components/edgestore/image-url-or-upload";
 import { RichTextContent } from "@/components/rich-text/rich-text-content";
-import { RichTextEditor } from "@/components/rich-text/rich-text-editor";
+import { RichTextEditor, type WikiLinkOption } from "@/components/rich-text/rich-text-editor";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -250,6 +251,23 @@ function buildWikiBreadcrumbs({
   }
 
   return items;
+}
+
+function buildWikiLinkOptions(tree: WikiTree): WikiLinkOption[] {
+  return tree.categories.flatMap((category) => [
+    {
+      title: category.title,
+      href: `/wiki/category/${category.slug}`,
+      subtitle: "Category page",
+    },
+    ...category.sections.flatMap((section) =>
+      section.documents.map((document) => ({
+        title: document.title,
+        href: `/wiki/${document.slug}`,
+        subtitle: `${category.title} / ${section.title}`,
+      })),
+    ),
+  ]);
 }
 
 function WikiBreadcrumbs({ items }: { items: WikiBreadcrumbItem[] }) {
@@ -1114,6 +1132,7 @@ function WikiSidebar({
 
 function WikiDocumentView({
   document,
+  wikiLinkOptions,
   canEdit,
   editing,
   saving,
@@ -1122,6 +1141,7 @@ function WikiDocumentView({
   onSave,
 }: {
   document: WikiDocument | null;
+  wikiLinkOptions: WikiLinkOption[];
   canEdit: boolean;
   editing: boolean;
   saving: boolean;
@@ -1147,6 +1167,7 @@ function WikiDocumentView({
       <WikiDocumentInlineEditor
         key={document.id || document.slug}
         document={document}
+        wikiLinkOptions={wikiLinkOptions}
         saving={saving}
         onCancel={onCancelEdit}
         onSave={onSave}
@@ -1374,11 +1395,13 @@ function WikiCategoryView({
 
 function WikiDocumentInlineEditor({
   document,
+  wikiLinkOptions,
   saving,
   onCancel,
   onSave,
 }: {
   document: WikiDocument;
+  wikiLinkOptions: WikiLinkOption[];
   saving: boolean;
   onCancel: () => void;
   onSave: (document: WikiDocument) => void;
@@ -1450,6 +1473,7 @@ function WikiDocumentInlineEditor({
             <RichTextEditor
               value={draft.bodyHtml}
               onChange={(bodyHtml) => setDraft({ ...draft, bodyHtml })}
+              wikiLinkOptions={wikiLinkOptions}
             />
           </div>
         </div>
@@ -1470,12 +1494,14 @@ function WikiDocumentInlineEditor({
 function CategoryEditorDialog({
   open,
   category,
+  wikiLinkOptions,
   saving,
   onOpenChange,
   onSave,
 }: {
   open: boolean;
   category: WikiCategory | null;
+  wikiLinkOptions: WikiLinkOption[];
   saving: boolean;
   onOpenChange: (open: boolean) => void;
   onSave: (category: WikiCategory) => void;
@@ -1541,6 +1567,7 @@ function CategoryEditorDialog({
             <RichTextEditor
               value={draft.bodyHtml}
               onChange={(bodyHtml) => setDraft({ ...draft, bodyHtml })}
+              wikiLinkOptions={wikiLinkOptions}
             />
           </div>
         </div>
@@ -1566,6 +1593,7 @@ export function WikiBoard({
   missingWarning = null,
   viewMode = "document",
 }: WikiBoardProps) {
+  const router = useRouter();
   const [tree, setTree] = useState(initialTree);
   const [structureDraft, setStructureDraft] = useState<WikiTree | null>(null);
   const [documentEditSlug, setDocumentEditSlug] = useState<string | null>(null);
@@ -1608,6 +1636,7 @@ export function WikiBoard({
       }),
     [activeTree, activeCategory, activeDocument, activeLocation, viewMode],
   );
+  const wikiLinkOptions = useMemo(() => buildWikiLinkOptions(activeTree), [activeTree]);
 
   function persistTree(nextTree: WikiTree, onSaved?: (savedTree: WikiTree) => void) {
     startSaving(async () => {
@@ -1619,6 +1648,7 @@ export function WikiBoard({
       setTree(result.data);
       setStructureDraft(null);
       onSaved?.(result.data);
+      router.refresh();
       toast.success("Wiki saved.");
     });
   }
@@ -1701,6 +1731,7 @@ export function WikiBoard({
         ) : (
           <WikiDocumentView
             document={activeDocument}
+            wikiLinkOptions={wikiLinkOptions}
             canEdit={canEdit && !structureDraft}
             editing={documentEditSlug === activeDocument?.slug && canEdit && !structureDraft}
             saving={saving}
@@ -1714,6 +1745,7 @@ export function WikiBoard({
         <CategoryEditorDialog
           open={categoryDialogOpen}
           category={activeCategory}
+          wikiLinkOptions={wikiLinkOptions}
           saving={saving}
           onOpenChange={setCategoryDialogOpen}
           onSave={saveCategory}

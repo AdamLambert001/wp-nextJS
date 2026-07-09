@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AdminSearchCombobox } from "@/components/admin/admin-search-combobox";
+import { buildAdminSearchChoices } from "@/components/admin/admin-select-utils";
 import { toast } from "@/lib/toast";
 import { AnimatedCollapse, AnimatedCollapseChevron } from "@/components/ui/animated-collapse";
 import { Button } from "@/components/ui/button";
@@ -22,7 +24,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { requestJson } from "@/lib/client/request-json";
-import { composeProfileHeaderDisplayName } from "@/lib/profile/formatting";
+import {
+  resolveRankAbbr,
+} from "@/lib/profile/formatting";
 import type { RankCategoryDefinition } from "@/lib/profile/types";
 import type { OrbatMemberOption } from "@/lib/orbat/types";
 import { slugifyInput } from "@/lib/sr-settings/slug";
@@ -45,6 +49,8 @@ type SettingsResponse = { ok: boolean; settings?: SrSettings; message?: string }
 type TrainingsResponse = { ok: boolean; rankCategories?: RankCategoryDefinition[] };
 type EditDataResponse = { ok: boolean; users?: OrbatMemberOption[] };
 
+const UNASSIGNED_USER_VALUE = "__none__";
+
 type DragState =
   | { type: "section"; fromSection: number }
   | { type: "position"; fromSection: number; fromSub: number; fromPos: number }
@@ -54,6 +60,40 @@ function normalizeSlug(value: string): string {
   return slugifyInput(value);
 }
 
+function normalizeNickname(value: string | null | undefined): string {
+  const trimmed = String(value ?? "").trim();
+  if (!trimmed || trimmed === '""' || trimmed === "''") return "";
+  return trimmed;
+}
+
+function departmentUserLabel(
+  profile: {
+    id?: string;
+    rank?: string | null;
+    firstName?: string | null;
+    lastName?: string | null;
+    displayName?: string | null;
+  },
+  rankCategories: RankCategoryDefinition[],
+): string {
+  const rankFull = String(profile.rank ?? "").trim();
+  const rankAbbr = resolveRankAbbr(rankCategories, rankFull);
+  const firstName = String(profile.firstName ?? "").trim();
+  const lastName = String(profile.lastName ?? "").trim();
+  const nickname = normalizeNickname(profile.displayName);
+  const firstInitialSource = firstName || nickname;
+  const firstInitial = firstInitialSource
+    ? `${firstInitialSource.charAt(0).toUpperCase()}.`
+    : "";
+  const rankPart = rankAbbr ? `${rankAbbr}.` : rankFull;
+  const nicknamePart = nickname ? `"${nickname}"` : "";
+  const parts = [rankPart, firstInitial, nicknamePart, lastName]
+    .map((part) => String(part ?? "").trim())
+    .filter(Boolean);
+
+  return parts.join(" ");
+}
+
 function userLabelFor(
   id: string,
   usersById: Record<string, AdminDepartmentUserSummary>,
@@ -61,16 +101,16 @@ function userLabelFor(
   rankCategories: RankCategoryDefinition[],
 ): string {
   const sid = String(id ?? "").trim();
-  if (!sid) return "-";
+  if (!sid) return "";
   const fromMembers = members.find((user) => user.id === sid);
   if (fromMembers) {
-    return composeProfileHeaderDisplayName(fromMembers, rankCategories);
+    return departmentUserLabel(fromMembers, rankCategories);
   }
   const cached = usersById[sid];
   if (cached) {
-    return composeProfileHeaderDisplayName(cached, rankCategories);
+    return departmentUserLabel(cached, rankCategories);
   }
-  return sid;
+  return "";
 }
 
 export function AdminDepartmentsBoard() {
@@ -85,6 +125,43 @@ export function AdminDepartmentsBoard() {
   const [fullSettings, setFullSettings] = useState<SrSettings | null>(null);
   const [drag, setDrag] = useState<DragState>(null);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+
+  const memberChoices = useMemo(() => {
+    const options = [{ value: UNASSIGNED_USER_VALUE, label: "Unassigned" }];
+    const seen = new Set([UNASSIGNED_USER_VALUE]);
+
+    const addOption = (
+      id: string,
+      user: AdminDepartmentUserSummary | OrbatMemberOption | undefined,
+    ) => {
+      const value = String(id ?? "").trim();
+      if (!value || seen.has(value)) return;
+      seen.add(value);
+      options.push({
+        value,
+        label: user ? departmentUserLabel(user, rankCategories) : "",
+      });
+    };
+
+    for (const member of members) {
+      addOption(member.id, member);
+    }
+
+    for (const user of Object.values(usersById)) {
+      addOption(user.id, user);
+    }
+
+    for (const section of departments) {
+      for (const subcategory of section.subcategories ?? []) {
+        for (const position of subcategory.positions ?? []) {
+          const id = String(position.assignedUserId ?? "").trim();
+          addOption(id, usersById[id] ?? members.find((member) => member.id === id));
+        }
+      }
+    }
+
+    return buildAdminSearchChoices(options);
+  }, [departments, members, rankCategories, usersById]);
 
   const loadData = useCallback(async () => {
     const [deptData, capData, trainingsData] = await Promise.all([
@@ -358,30 +435,21 @@ export function AdminDepartmentsBoard() {
                           </TableCell>
                           <TableCell>
                             {editMode ? (
-                              <Select
-                                value={position.assignedUserId || "__none__"}
-                                onValueChange={(value) => {
-                                  if (!value) return;
+                              <AdminSearchCombobox
+                                value={position.assignedUserId || UNASSIGNED_USER_VALUE}
+                                onChange={(value) => {
                                   setDepartments((prev) => {
                                     const next = structuredClone(prev);
                                     next[sectionIdx].subcategories[subIdx].positions[posIdx].assignedUserId =
-                                      value === "__none__" ? "" : value;
+                                      value === UNASSIGNED_USER_VALUE ? "" : value;
                                     return next;
                                   });
                                 }}
-                              >
-                                <SelectTrigger>
-                                  <SelectValue placeholder="Unassigned" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="__none__">Unassigned</SelectItem>
-                                  {members.map((member) => (
-                                    <SelectItem key={member.id} value={member.id}>
-                                      {composeProfileHeaderDisplayName(member, rankCategories)}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
+                                choices={memberChoices}
+                                placeholder="Unassigned"
+                                searchPlaceholder="Search members..."
+                                emptyLabel="No members found"
+                              />
                             ) : (
                               userLabelFor(
                                 position.assignedUserId,
@@ -408,7 +476,7 @@ export function AdminDepartmentsBoard() {
                                 <SelectTrigger>
                                   <SelectValue />
                                 </SelectTrigger>
-                                <SelectContent>
+                                <SelectContent alignItemWithTrigger={false}>
                                   <SelectItem value="open">Open</SelectItem>
                                   <SelectItem value="closed">Closed</SelectItem>
                                 </SelectContent>

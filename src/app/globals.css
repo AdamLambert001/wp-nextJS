@@ -129,6 +129,12 @@
   }
 }
 
+@layer components {
+  .rich-text-content a[data-wiki-link="true"] {
+    @apply inline-flex items-center rounded-full bg-secondary px-2 py-0.5 align-baseline text-sm font-medium leading-tight text-secondary-foreground no-underline transition-opacity hover:opacity-85;
+  }
+}
+
 @keyframes discord-logo-spin {
   from {
     transform: rotate(0deg);

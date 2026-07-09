@@ -33,7 +33,7 @@ export async function saveWikiTreeAction(input: unknown): Promise<WikiActionResu
       forceNeedsReview: access.flags.srWikiEditor && !effectiveSrAdmin(access.flags),
       editorName: access.name ?? access.email ?? "Unknown user",
     });
-    revalidatePath("/wiki");
+    revalidatePath("/wiki", "layout");
     return { ok: true, data: tree };
   } catch (error) {
     return actionError(error);

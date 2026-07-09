@@ -23,11 +23,17 @@ export type ServerPlayer = {
   name: string;
   matchedName: string | null;
   assignment: string | null;
+  position: string | null;
+};
+
+export type ServerPlayerPositionGroup = {
+  position: string;
+  players: ServerPlayer[];
 };
 
 export type ServerPlayerGroup = {
   assignment: string;
-  players: ServerPlayer[];
+  positions: ServerPlayerPositionGroup[];
 };
 
 export type ServerCardData = PublicGameServer & {

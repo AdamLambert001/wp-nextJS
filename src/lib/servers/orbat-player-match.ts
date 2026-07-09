@@ -4,6 +4,7 @@ import type { ServerPlayer, ServerPlayerGroup } from "@/lib/servers/types";
 
 type OrbatPlayerAssignment = {
   assignment: string;
+  position: string;
   displayName: string;
   firstName: string;
   lastName: string;
@@ -76,6 +77,7 @@ function matchPlayer(
       name: playerName,
       matchedName: null,
       assignment: null,
+      position: null,
     };
   }
 
@@ -83,6 +85,7 @@ function matchPlayer(
     name: playerName,
     matchedName: best.displayName || [best.firstName, best.lastName].filter(Boolean).join(" ") || null,
     assignment: best.assignment,
+    position: best.position,
   };
 }
 
@@ -111,7 +114,8 @@ export async function loadOrbatPlayerAssignments(): Promise<OrbatPlayerAssignmen
         if (!user) continue;
 
         assignments.push({
-          assignment: `${group.title} - ${row.position}`,
+          assignment: group.title,
+          position: row.position,
           displayName: user.displayName || user.id,
           firstName: user.firstName,
           lastName: user.lastName,
@@ -128,19 +132,53 @@ export function groupPlayersByOrbatAssignment(
   playerNames: string[],
   assignments: OrbatPlayerAssignment[],
 ): ServerPlayerGroup[] {
-  const groups = new Map<string, ServerPlayer[]>();
+  const assignmentOrder = new Map<string, number>();
+  const positionOrder = new Map<string, number>();
+  const groups = new Map<string, Map<string, ServerPlayer[]>>();
+
+  assignments.forEach((assignment, index) => {
+    if (!assignmentOrder.has(assignment.assignment)) {
+      assignmentOrder.set(assignment.assignment, index);
+    }
+
+    const positionKey = `${assignment.assignment}\0${assignment.position}`;
+    if (!positionOrder.has(positionKey)) {
+      positionOrder.set(positionKey, index);
+    }
+  });
 
   for (const playerName of playerNames) {
     const player = matchPlayer(playerName, assignments);
     const assignment = player.assignment ?? "Unmatched";
-    groups.set(assignment, [...(groups.get(assignment) ?? []), player]);
+    const position = player.position ?? "Players";
+    const positions = groups.get(assignment) ?? new Map<string, ServerPlayer[]>();
+
+    positions.set(position, [...(positions.get(position) ?? []), player]);
+    groups.set(assignment, positions);
   }
 
   return [...groups.entries()]
-    .map(([assignment, players]) => ({ assignment, players }))
+    .map(([assignment, positions]) => ({
+      assignment,
+      positions: [...positions.entries()]
+        .map(([position, players]) => ({ position, players }))
+        .sort((a, b) => {
+          const aOrder =
+            positionOrder.get(`${assignment}\0${a.position}`) ?? Number.MAX_SAFE_INTEGER;
+          const bOrder =
+            positionOrder.get(`${assignment}\0${b.position}`) ?? Number.MAX_SAFE_INTEGER;
+
+          if (aOrder !== bOrder) return aOrder - bOrder;
+          return a.position.localeCompare(b.position);
+        }),
+    }))
     .sort((a, b) => {
       if (a.assignment === "Unmatched") return 1;
       if (b.assignment === "Unmatched") return -1;
+      const aOrder = assignmentOrder.get(a.assignment) ?? Number.MAX_SAFE_INTEGER;
+      const bOrder = assignmentOrder.get(b.assignment) ?? Number.MAX_SAFE_INTEGER;
+
+      if (aOrder !== bOrder) return aOrder - bOrder;
       return a.assignment.localeCompare(b.assignment);
     });
 }

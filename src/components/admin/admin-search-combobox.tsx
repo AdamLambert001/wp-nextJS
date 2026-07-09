@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronsUpDown } from "lucide-react";
 import type { AdminSearchChoice } from "@/components/admin/admin-select-utils";
 import { Button } from "@/components/ui/button";
@@ -40,6 +40,18 @@ export function AdminSearchCombobox({
 }: AdminSearchComboboxProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setQuery("");
+      return;
+    }
+
+    requestAnimationFrame(() => {
+      inputRef.current?.focus({ preventScroll: true });
+    });
+  }, [open]);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -64,8 +76,13 @@ export function AdminSearchCombobox({
           />
         }
       >
-        <span className={cn("line-clamp-3 text-left", !selectedLabel && "text-muted-foreground")}>
-          {selectedLabel || placeholder}
+        <span
+          className={cn(
+            "line-clamp-3 text-left",
+            !selectedLabel && !value && "text-muted-foreground",
+          )}
+        >
+          {selectedLabel || (value ? "" : placeholder)}
         </span>
         <ChevronsUpDown className="size-3.5 shrink-0 opacity-60" />
       </PopoverTrigger>
@@ -74,11 +91,11 @@ export function AdminSearchCombobox({
         align="start"
       >
         <Input
+          ref={inputRef}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder={searchPlaceholder}
           className="mb-2 h-8"
-          autoFocus
         />
         <div className="max-h-64 overflow-y-auto">
           {filtered.length ? (

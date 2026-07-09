@@ -267,15 +267,28 @@ function ServerCard({
                       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                         {group.assignment}
                       </p>
-                      <div className="mt-2 space-y-1">
-                        {group.players.map((player) => (
-                          <div key={`${group.assignment}:${player.name}`} className="text-sm">
-                            <p className="font-medium">{player.name}</p>
-                            {player.matchedName && player.matchedName !== player.name ? (
-                              <p className="text-xs text-muted-foreground">
-                                Matched: {player.matchedName}
-                              </p>
-                            ) : null}
+                      <div className="mt-3 space-y-3">
+                        {group.positions.map((positionGroup) => (
+                          <div
+                            key={`${group.assignment}:${positionGroup.position}`}
+                            className="space-y-1.5"
+                          >
+                            <p className="text-xs font-medium text-muted-foreground">
+                              {positionGroup.position}
+                            </p>
+                            {positionGroup.players.map((player) => (
+                              <div
+                                key={`${group.assignment}:${positionGroup.position}:${player.name}`}
+                                className="text-sm"
+                              >
+                                <p className="font-medium">{player.name}</p>
+                                {player.matchedName && player.matchedName !== player.name ? (
+                                  <p className="text-xs text-muted-foreground">
+                                    Matched: {player.matchedName}
+                                  </p>
+                                ) : null}
+                              </div>
+                            ))}
                           </div>
                         ))}
                       </div>

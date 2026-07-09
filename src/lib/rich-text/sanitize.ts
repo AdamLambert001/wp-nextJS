@@ -40,8 +40,17 @@ const allowedTags = new Set([
 
 const selfClosingTags = new Set(["br", "hr", "img"]);
 const alignableTags = new Set(["blockquote", "div", "figure", "h2", "h3", "h4", "li", "p", "pre", "table"]);
+
+const richTextChecklistClassName =
+  "[&_ul[data-list=check]]:list-none [&_ul[data-list=check]]:pl-0 " +
+  "[&_ul[data-list=check]>li]:relative [&_ul[data-list=check]>li]:min-h-[1.5em] [&_ul[data-list=check]>li]:cursor-pointer [&_ul[data-list=check]>li]:list-none [&_ul[data-list=check]>li]:pl-7 " +
+  "[&_ul[data-list=check]>li]:before:absolute [&_ul[data-list=check]>li]:before:top-[0.35em] [&_ul[data-list=check]>li]:before:left-0 [&_ul[data-list=check]>li]:before:box-border [&_ul[data-list=check]>li]:before:size-4 [&_ul[data-list=check]>li]:before:rounded-full [&_ul[data-list=check]>li]:before:border-2 [&_ul[data-list=check]>li]:before:border-secondary [&_ul[data-list=check]>li]:before:bg-background [&_ul[data-list=check]>li]:before:content-[''] " +
+  "[&_ul[data-list=check]>li[data-checked=true]]:text-muted-foreground [&_ul[data-list=check]>li[data-checked=true]]:line-through " +
+  "[&_ul[data-list=check]>li[data-checked=true]]:before:bg-secondary [&_ul[data-list=check]>li[data-checked=true]]:before:shadow-[inset_0_0_0_3px_var(--background)]";
+
 export const richTextClassName =
-  "max-w-none [&_a]:text-secondary [&_a]:underline [&_a]:underline-offset-4 [&_blockquote]:my-3 [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.9em] [&_figure]:my-4 [&_h2]:mb-3 [&_h2]:mt-6 [&_h2]:scroll-mt-24 [&_h2]:text-2xl [&_h2]:font-semibold [&_h3]:mb-2 [&_h3]:mt-5 [&_h3]:scroll-mt-24 [&_h3]:text-xl [&_h3]:font-semibold [&_h4]:mb-2 [&_h4]:mt-4 [&_h4]:scroll-mt-24 [&_h4]:font-semibold [&_hr]:my-4 [&_hr]:border-border [&_iframe]:aspect-video [&_iframe]:w-full [&_iframe]:rounded-lg [&_iframe]:border [&_iframe]:border-border [&_img]:my-4 [&_img]:max-h-[520px] [&_img]:rounded-lg [&_img]:border [&_img]:border-border [&_img]:object-contain [&_li]:mt-1 [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-2 [&_pre]:my-0 [&_pre]:overflow-x-auto [&_pre]:whitespace-pre-wrap [&_pre]:rounded-b-lg [&_pre]:bg-muted/50 [&_pre]:p-4 [&_pre]:font-mono [&_pre]:text-sm [&_pre[data-title]]:before:mb-3 [&_pre[data-title]]:before:block [&_pre[data-title]]:before:border-b [&_pre[data-title]]:before:border-border [&_pre[data-title]]:before:pb-2 [&_pre[data-title]]:before:text-xs [&_pre[data-title]]:before:font-semibold [&_pre[data-title]]:before:text-muted-foreground [&_pre[data-title]]:before:content-[attr(data-title)] [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_strong]:font-semibold [&_table]:my-4 [&_table]:w-full [&_table]:border-collapse [&_table]:overflow-hidden [&_table]:rounded-lg [&_td]:border [&_td]:border-border [&_td]:p-2 [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:p-2 [&_th]:text-left [&_thead]:bg-muted [&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-6";
+  "rich-text-content max-w-none [&_a]:text-secondary [&_a]:underline [&_a]:underline-offset-4 [&_blockquote]:my-3 [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.9em] [&_figure]:my-4 [&_h2]:mb-3 [&_h2]:mt-6 [&_h2]:scroll-mt-24 [&_h2]:text-2xl [&_h2]:font-semibold [&_h3]:mb-2 [&_h3]:mt-5 [&_h3]:scroll-mt-24 [&_h3]:text-xl [&_h3]:font-semibold [&_h4]:mb-2 [&_h4]:mt-4 [&_h4]:scroll-mt-24 [&_h4]:font-semibold [&_hr]:my-4 [&_hr]:border-border [&_iframe]:aspect-video [&_iframe]:w-full [&_iframe]:rounded-lg [&_iframe]:border [&_iframe]:border-border [&_img]:my-4 [&_img]:max-h-[520px] [&_img]:rounded-lg [&_img]:border [&_img]:border-border [&_img]:object-contain [&_li]:mt-1 [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-2 [&_pre]:my-0 [&_pre]:overflow-x-auto [&_pre]:whitespace-pre-wrap [&_pre]:rounded-b-lg [&_pre]:bg-muted/50 [&_pre]:p-4 [&_pre]:font-mono [&_pre]:text-sm [&_pre[data-title]]:before:mb-3 [&_pre[data-title]]:before:block [&_pre[data-title]]:before:border-b [&_pre[data-title]]:before:border-border [&_pre[data-title]]:before:pb-2 [&_pre[data-title]]:before:text-xs [&_pre[data-title]]:before:font-semibold [&_pre[data-title]]:before:text-muted-foreground [&_pre[data-title]]:before:content-[attr(data-title)] [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_strong]:font-semibold [&_table]:my-4 [&_table]:w-full [&_table]:border-collapse [&_table]:overflow-hidden [&_table]:rounded-lg [&_td]:border [&_td]:border-border [&_td]:p-2 [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:p-2 [&_th]:text-left [&_thead]:bg-muted [&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-6 " +
+  richTextChecklistClassName;
 
 export function escapeHtml(value: string) {
   return String(value || "")
@@ -139,6 +148,14 @@ function isSafeHttpUrl(value: string) {
   }
 }
 
+function isSafeWikiUrl(value: string) {
+  return /^\/wiki(?:\/[a-z0-9_/-]+)?$/i.test(value.trim());
+}
+
+function isSafeLinkUrl(value: string) {
+  return isSafeWikiUrl(value) || isSafeHttpUrl(value);
+}
+
 export function getYouTubeEmbedUrl(input: string): string {
   try {
     const url = new URL(input.trim());
@@ -164,9 +181,10 @@ export function getYouTubeEmbedUrl(input: string): string {
 function sanitizeOpeningTag(rawTag: string, tag: string) {
   if (tag === "a") {
     const href = getAttr(rawTag, "href");
-    return isSafeHttpUrl(href)
-      ? `<a href="${escapeHtml(href)}" target="_blank" rel="noreferrer">`
-      : "<a>";
+    if (!isSafeLinkUrl(href)) return "<a>";
+    return isSafeWikiUrl(href)
+      ? `<a href="${escapeHtml(href)}" data-wiki-link="true">`
+      : `<a href="${escapeHtml(href)}" target="_blank" rel="noreferrer">`;
   }
 
   if (tag === "img") {
@@ -190,6 +208,14 @@ function sanitizeOpeningTag(rawTag: string, tag: string) {
   if (tag === "pre") {
     const title = decodeBasicEntities(getAttr(rawTag, "data-title")).trim().slice(0, 120);
     return `<pre${title ? ` data-title="${escapeHtml(title)}"` : ""}${alignmentAttributes(tag, rawTag)}>`;
+  }
+
+  if (tag === "ul" && getAttr(rawTag, "data-list").trim().toLowerCase() === "check") {
+    return `<ul data-list="check">`;
+  }
+
+  if (tag === "li" && getAttr(rawTag, "data-checked").trim().toLowerCase() === "true") {
+    return `<li data-checked="true"${alignmentAttributes(tag, rawTag)}>`;
   }
 
   return `<${tag}${alignmentAttributes(tag, rawTag)}>`;
