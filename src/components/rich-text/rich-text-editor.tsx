@@ -84,6 +84,17 @@ type RichTextEditorProps = {
   wikiLinkOptions?: WikiLinkOption[];
 };
 
+type SelectedTabsState = {
+  activeLabel: string;
+  count: number;
+};
+
+type SelectedTableState = {
+  cellColor: string;
+  columns: number;
+  rows: number;
+};
+
 export function RichTextEditor({
   value,
   onChange,
@@ -95,6 +106,8 @@ export function RichTextEditor({
   const selectedCodeBlockRef = useRef<HTMLPreElement | null>(null);
   const selectedImageRef = useRef<HTMLImageElement | null>(null);
   const selectedLinkRef = useRef<HTMLAnchorElement | null>(null);
+  const selectedTabsBlockRef = useRef<HTMLDivElement | null>(null);
+  const selectedTableCellRef = useRef<HTMLTableCellElement | null>(null);
   const [activeFormats, setActiveFormats] = useState<ActiveFormats>(emptyActiveFormats);
   const [imageDialogOpen, setImageDialogOpen] = useState(false);
   const [imageUrl, setImageUrl] = useState("");
@@ -112,6 +125,11 @@ export function RichTextEditor({
   const [codeTitle, setCodeTitle] = useState("");
   const [codeTitleDraft, setCodeTitleDraft] = useState("");
   const [codeText, setCodeText] = useState("");
+  const [tabsBlockState, setTabsBlockState] = useState<SelectedTabsState | null>(null);
+  const [tabNameDialogOpen, setTabNameDialogOpen] = useState(false);
+  const [tabNameDraft, setTabNameDraft] = useState("");
+  const [tableState, setTableState] = useState<SelectedTableState | null>(null);
+  const [tableCellColorDraft, setTableCellColorDraft] = useState("#fff7cc");
   const [wikiLinkMenu, setWikiLinkMenu] = useState<{
     query: string;
     left: number;
@@ -310,6 +328,121 @@ export function RichTextEditor({
     return element && editor.contains(element) ? element : null;
   }, []);
 
+  function isTabsStructuralElement(element: Element) {
+    return (
+      element.hasAttribute("data-tabs") ||
+      element.hasAttribute("data-tab-list") ||
+      element.hasAttribute("data-tab-trigger") ||
+      element.hasAttribute("data-tab-panels") ||
+      element.hasAttribute("data-tab-panel")
+    );
+  }
+
+  function tabIndexFromElement(element: Element | null) {
+    if (!element) return 0;
+    const index = Number.parseInt(element.getAttribute("data-tab-index") ?? "0", 10);
+    return Number.isFinite(index) && index >= 0 ? index : 0;
+  }
+
+  function tabsParts(block: HTMLDivElement) {
+    const list = block.querySelector<HTMLDivElement>(":scope > div[data-tab-list='true']");
+    const panelsRoot = block.querySelector<HTMLDivElement>(":scope > div[data-tab-panels='true']");
+    return {
+      list,
+      panelsRoot,
+      triggers: Array.from(list?.querySelectorAll<HTMLDivElement>(":scope > div[data-tab-trigger='true']") ?? []),
+      panels: Array.from(panelsRoot?.querySelectorAll<HTMLDivElement>(":scope > div[data-tab-panel='true']") ?? []),
+    };
+  }
+
+  function normalizeTabsBlock(block: HTMLDivElement) {
+    const { triggers, panels } = tabsParts(block);
+    const tabCount = Math.min(triggers.length, panels.length);
+    if (!tabCount) return;
+
+    let activeIndex = triggers.findIndex((trigger) => trigger.getAttribute("data-active") === "true");
+    if (activeIndex < 0 || activeIndex >= tabCount) {
+      activeIndex = panels.findIndex((panel) => panel.getAttribute("data-active") === "true");
+    }
+    if (activeIndex < 0 || activeIndex >= tabCount) activeIndex = 0;
+
+    triggers.forEach((trigger, index) => {
+      trigger.setAttribute("data-tab-index", String(index));
+      trigger.setAttribute("contenteditable", "false");
+      if (index === activeIndex) {
+        trigger.setAttribute("data-active", "true");
+      } else {
+        trigger.removeAttribute("data-active");
+      }
+    });
+
+    panels.forEach((panel, index) => {
+      panel.setAttribute("data-tab-index", String(index));
+      if (!panel.innerHTML.trim()) panel.innerHTML = "<p><br></p>";
+      if (index === activeIndex) {
+        panel.setAttribute("data-active", "true");
+      } else {
+        panel.removeAttribute("data-active");
+      }
+    });
+  }
+
+  function getSelectedTabsBlock() {
+    const editor = editorRef.current;
+    const selected = selectedTabsBlockRef.current;
+    if (selected && editor?.contains(selected)) return selected;
+    const element = getSelectedElement();
+    const block = element?.closest<HTMLDivElement>("div[data-tabs='true']");
+    return block && editor?.contains(block) ? block : null;
+  }
+
+  function updateSelectedTabsState(block = getSelectedTabsBlock()) {
+    const editor = editorRef.current;
+    if (!block || !editor?.contains(block)) {
+      selectedTabsBlockRef.current = null;
+      setTabsBlockState(null);
+      return;
+    }
+
+    normalizeTabsBlock(block);
+    selectedTabsBlockRef.current = block;
+    const { triggers } = tabsParts(block);
+    const activeTrigger =
+      triggers.find((trigger) => trigger.getAttribute("data-active") === "true") ?? triggers[0] ?? null;
+    setTabsBlockState({
+      activeLabel: activeTrigger?.textContent?.trim() || "Tab",
+      count: triggers.length,
+    });
+  }
+
+  function setActiveTab(block: HTMLDivElement, tabIndex: number, moveCaret = false) {
+    const { triggers, panels } = tabsParts(block);
+    const safeIndex = Math.max(0, Math.min(tabIndex, Math.min(triggers.length, panels.length) - 1));
+
+    triggers.forEach((trigger, index) => {
+      if (index === safeIndex) {
+        trigger.setAttribute("data-active", "true");
+      } else {
+        trigger.removeAttribute("data-active");
+      }
+    });
+
+    panels.forEach((panel, index) => {
+      if (index === safeIndex) {
+        panel.setAttribute("data-active", "true");
+      } else {
+        panel.removeAttribute("data-active");
+      }
+    });
+
+    selectedTabsBlockRef.current = block;
+    updateSelectedTabsState(block);
+    if (moveCaret) {
+      const panel = panels[safeIndex];
+      if (panel) placeCaretInElement(panel, true);
+    }
+  }
+
   const getSelectedImage = useCallback(() => {
     const editor = editorRef.current;
     const selected = selectedImageRef.current;
@@ -327,6 +460,204 @@ export function RichTextEditor({
     const link = element?.closest("a");
     return link && editor?.contains(link) ? link : null;
   }, [getSelectedElement]);
+
+  function getSelectedTableCell() {
+    const editor = editorRef.current;
+    const selected = selectedTableCellRef.current;
+    if (selected && editor?.contains(selected)) return selected;
+    const element = getSelectedElement();
+    const cell = element?.closest<HTMLTableCellElement>("td, th");
+    return cell && editor?.contains(cell) ? cell : null;
+  }
+
+  function updateSelectedTableState(cell = getSelectedTableCell()) {
+    const editor = editorRef.current;
+    if (!cell || !editor?.contains(cell)) {
+      selectedTableCellRef.current = null;
+      setTableState(null);
+      return;
+    }
+
+    const table = cell.closest("table");
+    if (!table || !editor.contains(table)) {
+      selectedTableCellRef.current = null;
+      setTableState(null);
+      return;
+    }
+
+    selectedTableCellRef.current = cell;
+    const rows = Array.from(table.querySelectorAll("tr"));
+    const columns = Math.max(...rows.map((row) => row.cells.length), 0);
+    const cellColor = cell.getAttribute("data-cell-color") || "#fff7cc";
+    setTableCellColorDraft(cellColor);
+    setTableState({ cellColor, columns, rows: rows.length });
+  }
+
+  function tableEditContext() {
+    const editor = editorRef.current;
+    const cell = getSelectedTableCell();
+    const row = cell?.parentElement instanceof HTMLTableRowElement ? cell.parentElement : null;
+    const table = cell?.closest("table") ?? null;
+    if (!editor || !cell || !row || !table || !editor.contains(table)) return null;
+    return { cell, row, table };
+  }
+
+  function createTableCell(source: HTMLTableCellElement) {
+    const cell = document.createElement(source.tagName.toLowerCase() === "th" ? "th" : "td");
+    cell.innerHTML = "<br>";
+    return cell;
+  }
+
+  function addTableRow() {
+    const context = tableEditContext();
+    if (!context) {
+      toast.error("Click inside a table cell first.");
+      return;
+    }
+
+    const row = document.createElement("tr");
+    const sourceCells = Array.from(context.row.cells);
+    if (!sourceCells.length) {
+      row.appendChild(document.createElement("td")).innerHTML = "<br>";
+    } else {
+      sourceCells.forEach((cell) => row.appendChild(createTableCell(cell)));
+    }
+    context.row.after(row);
+    const firstCell = row.cells[0];
+    if (firstCell) {
+      selectedTableCellRef.current = firstCell;
+      placeCaretInElement(firstCell, true);
+    }
+    emitChange();
+    updateSelectedTableState(firstCell ?? context.cell);
+  }
+
+  function removeTableRow() {
+    const context = tableEditContext();
+    if (!context) {
+      toast.error("Click inside a table cell first.");
+      return;
+    }
+
+    const rows = Array.from(context.table.querySelectorAll("tr"));
+    if (rows.length <= 1) {
+      toast.error("A table needs at least one row.");
+      return;
+    }
+
+    const rowIndex = rows.indexOf(context.row);
+    const nextRow = rows[rowIndex + 1] ?? rows[rowIndex - 1] ?? null;
+    context.row.remove();
+    const nextCell = nextRow?.cells[Math.min(context.cell.cellIndex, nextRow.cells.length - 1)] ?? null;
+    if (nextCell) {
+      selectedTableCellRef.current = nextCell;
+      placeCaretInElement(nextCell, true);
+    }
+    emitChange();
+    updateSelectedTableState(nextCell);
+  }
+
+  function addTableColumn() {
+    const context = tableEditContext();
+    if (!context) {
+      toast.error("Click inside a table cell first.");
+      return;
+    }
+
+    const columnIndex = Math.max(0, context.cell.cellIndex);
+    const rows = Array.from(context.table.querySelectorAll("tr"));
+    let insertedCell: HTMLTableCellElement | null = null;
+
+    rows.forEach((row) => {
+      const sourceCell =
+        row.cells[Math.min(columnIndex, row.cells.length - 1)] ??
+        context.cell;
+      const cell = createTableCell(sourceCell);
+      const anchor = row.cells[columnIndex] ?? row.cells[row.cells.length - 1] ?? null;
+      if (anchor) {
+        anchor.after(cell);
+      } else {
+        row.appendChild(cell);
+      }
+      if (row === context.row) insertedCell = cell;
+    });
+
+    if (insertedCell) {
+      selectedTableCellRef.current = insertedCell;
+      placeCaretInElement(insertedCell, true);
+    }
+    emitChange();
+    updateSelectedTableState(insertedCell ?? context.cell);
+  }
+
+  function removeTableColumn() {
+    const context = tableEditContext();
+    if (!context) {
+      toast.error("Click inside a table cell first.");
+      return;
+    }
+
+    const columnIndex = Math.max(0, context.cell.cellIndex);
+    const rows = Array.from(context.table.querySelectorAll("tr"));
+    const columns = Math.max(...rows.map((row) => row.cells.length), 0);
+    if (columns <= 1) {
+      toast.error("A table needs at least one column.");
+      return;
+    }
+
+    let nextCell: HTMLTableCellElement | null = null;
+    rows.forEach((row) => {
+      const cell = row.cells[columnIndex] ?? null;
+      const fallback = row.cells[columnIndex + 1] ?? row.cells[columnIndex - 1] ?? null;
+      if (row === context.row) nextCell = fallback;
+      cell?.remove();
+    });
+
+    if (nextCell) {
+      selectedTableCellRef.current = nextCell;
+      placeCaretInElement(nextCell, true);
+    }
+    emitChange();
+    updateSelectedTableState(nextCell);
+  }
+
+  function normalizeTableCellColor(value: string) {
+    const color = value.trim().toLowerCase();
+    return /^#[0-9a-f]{6}$/.test(color) ? color : "";
+  }
+
+  function applyTableCellColor() {
+    const cell = getSelectedTableCell();
+    const color = normalizeTableCellColor(tableCellColorDraft);
+    if (!cell) {
+      toast.error("Click inside a table cell first.");
+      return;
+    }
+    if (!color) {
+      toast.error("Choose a valid cell colour.");
+      return;
+    }
+
+    cell.setAttribute("data-cell-color", color);
+    cell.style.backgroundColor = color;
+    selectedTableCellRef.current = cell;
+    emitChange();
+    updateSelectedTableState(cell);
+  }
+
+  function clearTableCellColor() {
+    const cell = getSelectedTableCell();
+    if (!cell) {
+      toast.error("Click inside a table cell first.");
+      return;
+    }
+
+    cell.removeAttribute("data-cell-color");
+    cell.style.backgroundColor = "";
+    selectedTableCellRef.current = cell;
+    emitChange();
+    updateSelectedTableState(cell);
+  }
 
   function normalizeLinkUrl(value: string) {
     const rawUrl = value.trim();
@@ -377,7 +708,7 @@ export function RichTextEditor({
     const selected = getSelectedElement();
     const block = selected?.closest("h2, h3, h4, blockquote, div");
 
-    if (editor && block && editor.contains(block) && block !== editor) {
+    if (editor && block && editor.contains(block) && block !== editor && !isTabsStructuralElement(block)) {
       const paragraph = document.createElement("p");
       const align = block.getAttribute("data-align");
       while (block.firstChild) {
@@ -684,6 +1015,114 @@ export function RichTextEditor({
       `<table><thead><tr><th>Heading</th><th>Heading</th><th>Heading</th></tr></thead>` +
         `<tbody><tr><td>Cell</td><td>Cell</td><td>Cell</td></tr><tr><td>Cell</td><td>Cell</td><td>Cell</td></tr></tbody></table>`,
     );
+  }
+
+  function insertTabsBlock() {
+    insertHtml(
+      `<div data-tabs="true">` +
+        `<div data-tab-list="true">` +
+        `<div data-tab-trigger="true" data-tab-index="0" data-active="true">Tab 1</div>` +
+        `<div data-tab-trigger="true" data-tab-index="1">Tab 2</div>` +
+        `<div data-tab-trigger="true" data-tab-index="2">Tab 3</div>` +
+        `</div>` +
+        `<div data-tab-panels="true">` +
+        `<div data-tab-panel="true" data-tab-index="0" data-active="true"><p>Tab 1 content...</p></div>` +
+        `<div data-tab-panel="true" data-tab-index="1"><p>Tab 2 content...</p></div>` +
+        `<div data-tab-panel="true" data-tab-index="2"><p>Tab 3 content...</p></div>` +
+        `</div>` +
+        `</div><p><br></p>`,
+    );
+  }
+
+  function addTabToSelectedBlock() {
+    const block = getSelectedTabsBlock();
+    if (!block) {
+      toast.error("Click inside a tabs block first.");
+      return;
+    }
+
+    normalizeTabsBlock(block);
+    const { list, panelsRoot, triggers } = tabsParts(block);
+    if (!list || !panelsRoot) return;
+
+    const nextIndex = triggers.length;
+    const trigger = document.createElement("div");
+    trigger.setAttribute("data-tab-trigger", "true");
+    trigger.setAttribute("data-tab-index", String(nextIndex));
+    trigger.setAttribute("contenteditable", "false");
+    trigger.textContent = `Tab ${nextIndex + 1}`;
+
+    const panel = document.createElement("div");
+    panel.setAttribute("data-tab-panel", "true");
+    panel.setAttribute("data-tab-index", String(nextIndex));
+    panel.innerHTML = "<p><br></p>";
+
+    list.appendChild(trigger);
+    panelsRoot.appendChild(panel);
+    setActiveTab(block, nextIndex, true);
+    emitChange();
+    toast.success("Tab added.");
+  }
+
+  function openRenameTabDialog() {
+    const block = getSelectedTabsBlock();
+    if (!block) {
+      toast.error("Click inside a tabs block first.");
+      return;
+    }
+
+    updateSelectedTabsState(block);
+    const { triggers } = tabsParts(block);
+    const activeTrigger =
+      triggers.find((trigger) => trigger.getAttribute("data-active") === "true") ?? triggers[0] ?? null;
+    setTabNameDraft(activeTrigger?.textContent?.trim() || "");
+    setTabNameDialogOpen(true);
+  }
+
+  function saveTabName() {
+    const block = getSelectedTabsBlock();
+    if (!block) {
+      toast.error("Click inside a tabs block first.");
+      return;
+    }
+
+    const { triggers } = tabsParts(block);
+    const activeTrigger =
+      triggers.find((trigger) => trigger.getAttribute("data-active") === "true") ?? triggers[0] ?? null;
+    if (!activeTrigger) return;
+
+    activeTrigger.textContent = tabNameDraft.trim() || "Tab";
+    emitChange();
+    updateSelectedTabsState(block);
+    setTabNameDialogOpen(false);
+    toast.success("Tab renamed.");
+  }
+
+  function removeActiveTab() {
+    const block = getSelectedTabsBlock();
+    if (!block) {
+      toast.error("Click inside a tabs block first.");
+      return;
+    }
+
+    normalizeTabsBlock(block);
+    const { triggers, panels } = tabsParts(block);
+    if (triggers.length <= 1 || panels.length <= 1) {
+      toast.error("A tabs block needs at least one tab.");
+      return;
+    }
+
+    const activeIndex = Math.max(
+      0,
+      triggers.findIndex((trigger) => trigger.getAttribute("data-active") === "true"),
+    );
+    triggers[activeIndex]?.remove();
+    panels[activeIndex]?.remove();
+    normalizeTabsBlock(block);
+    const nextIndex = Math.min(activeIndex, tabsParts(block).triggers.length - 1);
+    setActiveTab(block, nextIndex, true);
+    emitChange();
+    toast.success("Tab removed.");
   }
 
   function isEmptyListItem(item: HTMLLIElement) {
@@ -1036,7 +1475,99 @@ export function RichTextEditor({
           <Table2Icon />
           Table
         </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onMouseDown={(event) => {
+            event.preventDefault();
+            saveCurrentSelection();
+          }}
+          onClick={insertTabsBlock}
+        >
+          Tabs
+        </Button>
       </div>
+
+      {tabsBlockState ? (
+        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/30 px-3 py-2 text-xs">
+          <span className="font-medium text-muted-foreground">
+            Editing tabs: {tabsBlockState.activeLabel}
+          </span>
+          <Button type="button" variant="outline" size="sm" onMouseDown={(event) => event.preventDefault()} onClick={addTabToSelectedBlock}>
+            Add tab
+          </Button>
+          <Button type="button" variant="outline" size="sm" onMouseDown={(event) => event.preventDefault()} onClick={openRenameTabDialog}>
+            Rename tab
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={tabsBlockState.count <= 1}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={removeActiveTab}
+          >
+            Remove tab
+          </Button>
+        </div>
+      ) : null}
+
+      {tableState ? (
+        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/30 px-3 py-2 text-xs">
+          <span className="font-medium text-muted-foreground">
+            Editing table: {tableState.rows} rows x {tableState.columns} columns
+          </span>
+          <label className="flex items-center gap-2 text-muted-foreground">
+            Cell colour
+            <Input
+              type="color"
+              value={tableCellColorDraft}
+              onChange={(event) => setTableCellColorDraft(event.target.value)}
+              className="h-8 w-12 p-1"
+            />
+          </label>
+          <Button type="button" variant="outline" size="sm" onMouseDown={(event) => event.preventDefault()} onClick={applyTableCellColor}>
+            Apply colour
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={!tableState.cellColor}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={clearTableCellColor}
+          >
+            Clear colour
+          </Button>
+          <Button type="button" variant="outline" size="sm" onMouseDown={(event) => event.preventDefault()} onClick={addTableRow}>
+            Add row
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={tableState.rows <= 1}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={removeTableRow}
+          >
+            Remove row
+          </Button>
+          <Button type="button" variant="outline" size="sm" onMouseDown={(event) => event.preventDefault()} onClick={addTableColumn}>
+            Add column
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={tableState.columns <= 1}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={removeTableColumn}
+          >
+            Remove column
+          </Button>
+        </div>
+      ) : null}
 
       {pastingImages ? (
         <p className="text-xs text-muted-foreground">Uploading pasted image to EdgeStore...</p>
@@ -1070,9 +1601,34 @@ export function RichTextEditor({
         onClick={(event) => {
           selectedImageRef.current =
             event.target instanceof HTMLImageElement ? event.target : null;
+          const target = event.target;
+          if (target instanceof HTMLElement) {
+            const trigger = target.closest<HTMLDivElement>("div[data-tab-trigger='true']");
+            const triggerBlock = trigger?.closest<HTMLDivElement>("div[data-tabs='true']");
+            if (trigger && triggerBlock && editorRef.current?.contains(triggerBlock)) {
+              event.preventDefault();
+              setActiveTab(triggerBlock, tabIndexFromElement(trigger), true);
+              emitChange();
+              updateWikiLinkMenu();
+              return;
+            }
+
+            const tabsBlock = target.closest<HTMLDivElement>("div[data-tabs='true']");
+            updateSelectedTabsState(tabsBlock && editorRef.current?.contains(tabsBlock) ? tabsBlock : null);
+            const tableCell = target.closest<HTMLTableCellElement>("td, th");
+            updateSelectedTableState(
+              tableCell && editorRef.current?.contains(tableCell) ? tableCell : null,
+            );
+          } else {
+            updateSelectedTabsState(null);
+            updateSelectedTableState(null);
+          }
           updateWikiLinkMenu();
         }}
-        onMouseUp={saveCurrentSelection}
+        onMouseUp={() => {
+          saveCurrentSelection();
+          updateSelectedTableState();
+        }}
         onPaste={handlePaste}
       />
 
@@ -1260,6 +1816,23 @@ export function RichTextEditor({
           />
           <Button type="button" onClick={saveCodeBlockTitle}>
             Save code title
+          </Button>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={tabNameDialogOpen} onOpenChange={setTabNameDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Rename tab</DialogTitle>
+            <DialogDescription>Update the label for the active tab in the selected tabs block.</DialogDescription>
+          </DialogHeader>
+          <Input
+            value={tabNameDraft}
+            onChange={(event) => setTabNameDraft(event.target.value)}
+            placeholder="Tab name"
+          />
+          <Button type="button" onClick={saveTabName}>
+            Save tab name
           </Button>
         </DialogContent>
       </Dialog>

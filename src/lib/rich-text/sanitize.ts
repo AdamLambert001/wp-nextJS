@@ -48,9 +48,18 @@ const richTextChecklistClassName =
   "[&_ul[data-list=check]>li[data-checked=true]]:text-muted-foreground [&_ul[data-list=check]>li[data-checked=true]]:line-through " +
   "[&_ul[data-list=check]>li[data-checked=true]]:before:bg-secondary [&_ul[data-list=check]>li[data-checked=true]]:before:shadow-[inset_0_0_0_3px_var(--background)]";
 
+const richTextTabsClassName =
+  "[&_div[data-tabs=true]]:my-4 [&_div[data-tabs=true]]:overflow-hidden [&_div[data-tabs=true]]:rounded-lg [&_div[data-tabs=true]]:border [&_div[data-tabs=true]]:border-border [&_div[data-tabs=true]]:bg-card " +
+  "[&_div[data-tab-list=true]]:flex [&_div[data-tab-list=true]]:flex-wrap [&_div[data-tab-list=true]]:items-end [&_div[data-tab-list=true]]:gap-1 [&_div[data-tab-list=true]]:border-b [&_div[data-tab-list=true]]:border-border [&_div[data-tab-list=true]]:bg-muted/50 [&_div[data-tab-list=true]]:px-3 [&_div[data-tab-list=true]]:pt-3 " +
+  "[&_div[data-tab-trigger=true]]:-mb-px [&_div[data-tab-trigger=true]]:cursor-pointer [&_div[data-tab-trigger=true]]:rounded-t-md [&_div[data-tab-trigger=true]]:border [&_div[data-tab-trigger=true]]:border-transparent [&_div[data-tab-trigger=true]]:px-3 [&_div[data-tab-trigger=true]]:py-2 [&_div[data-tab-trigger=true]]:text-sm [&_div[data-tab-trigger=true]]:font-medium [&_div[data-tab-trigger=true]]:text-muted-foreground [&_div[data-tab-trigger=true]]:transition-colors " +
+  "[&_div[data-tab-trigger=true]:hover]:bg-background/70 [&_div[data-tab-trigger=true]:hover]:text-foreground [&_div[data-tab-trigger=true][data-active=true]]:border-border [&_div[data-tab-trigger=true][data-active=true]]:border-b-card [&_div[data-tab-trigger=true][data-active=true]]:bg-card [&_div[data-tab-trigger=true][data-active=true]]:text-foreground " +
+  "[&_div[data-tab-panel=true]]:p-4 [&_div[data-tab-panel=true]:not([data-active=true])]:hidden";
+
 export const richTextClassName =
   "rich-text-content max-w-none [&_a]:text-secondary [&_a]:underline [&_a]:underline-offset-4 [&_blockquote]:my-3 [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.9em] [&_figure]:my-4 [&_h2]:mb-3 [&_h2]:mt-6 [&_h2]:scroll-mt-24 [&_h2]:text-2xl [&_h2]:font-semibold [&_h3]:mb-2 [&_h3]:mt-5 [&_h3]:scroll-mt-24 [&_h3]:text-xl [&_h3]:font-semibold [&_h4]:mb-2 [&_h4]:mt-4 [&_h4]:scroll-mt-24 [&_h4]:font-semibold [&_hr]:my-4 [&_hr]:border-border [&_iframe]:aspect-video [&_iframe]:w-full [&_iframe]:rounded-lg [&_iframe]:border [&_iframe]:border-border [&_img]:my-4 [&_img]:max-h-[520px] [&_img]:rounded-lg [&_img]:border [&_img]:border-border [&_img]:object-contain [&_li]:mt-1 [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-2 [&_pre]:my-0 [&_pre]:overflow-x-auto [&_pre]:whitespace-pre-wrap [&_pre]:rounded-b-lg [&_pre]:bg-muted/50 [&_pre]:p-4 [&_pre]:font-mono [&_pre]:text-sm [&_pre[data-title]]:before:mb-3 [&_pre[data-title]]:before:block [&_pre[data-title]]:before:border-b [&_pre[data-title]]:before:border-border [&_pre[data-title]]:before:pb-2 [&_pre[data-title]]:before:text-xs [&_pre[data-title]]:before:font-semibold [&_pre[data-title]]:before:text-muted-foreground [&_pre[data-title]]:before:content-[attr(data-title)] [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_strong]:font-semibold [&_table]:my-4 [&_table]:w-full [&_table]:border-collapse [&_table]:overflow-hidden [&_table]:rounded-lg [&_td]:border [&_td]:border-border [&_td]:p-2 [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:p-2 [&_th]:text-left [&_thead]:bg-muted [&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-6 " +
-  richTextChecklistClassName;
+  richTextChecklistClassName +
+  " " +
+  richTextTabsClassName;
 
 export function escapeHtml(value: string) {
   return String(value || "")
@@ -126,6 +135,17 @@ function normalizeImageWidth(value: string) {
   const width = Number.parseInt(value.trim(), 10);
   if (!Number.isFinite(width)) return "";
   return String(Math.max(10, Math.min(100, width)));
+}
+
+function normalizeTabIndex(value: string) {
+  const index = Number.parseInt(value.trim(), 10);
+  if (!Number.isFinite(index) || index < 0) return "";
+  return String(Math.min(index, 99));
+}
+
+function normalizeCellColor(value: string) {
+  const color = value.trim().toLowerCase();
+  return /^#[0-9a-f]{6}$/.test(color) ? color : "";
 }
 
 function alignmentAttributes(tag: string, rawTag: string) {
@@ -216,6 +236,28 @@ function sanitizeOpeningTag(rawTag: string, tag: string) {
 
   if (tag === "li" && getAttr(rawTag, "data-checked").trim().toLowerCase() === "true") {
     return `<li data-checked="true"${alignmentAttributes(tag, rawTag)}>`;
+  }
+
+  if (tag === "td" || tag === "th") {
+    const color = normalizeCellColor(getAttr(rawTag, "data-cell-color"));
+    return color
+      ? `<${tag} data-cell-color="${color}" style="background-color:${color};">`
+      : `<${tag}>`;
+  }
+
+  if (tag === "div") {
+    let attrs = "";
+    if (getAttr(rawTag, "data-tabs").trim().toLowerCase() === "true") attrs += ` data-tabs="true"`;
+    if (getAttr(rawTag, "data-tab-list").trim().toLowerCase() === "true") attrs += ` data-tab-list="true"`;
+    if (getAttr(rawTag, "data-tab-trigger").trim().toLowerCase() === "true") {
+      attrs += ` data-tab-trigger="true" contenteditable="false"`;
+    }
+    if (getAttr(rawTag, "data-tab-panels").trim().toLowerCase() === "true") attrs += ` data-tab-panels="true"`;
+    if (getAttr(rawTag, "data-tab-panel").trim().toLowerCase() === "true") attrs += ` data-tab-panel="true"`;
+    const tabIndex = normalizeTabIndex(getAttr(rawTag, "data-tab-index"));
+    if (tabIndex) attrs += ` data-tab-index="${tabIndex}"`;
+    if (getAttr(rawTag, "data-active").trim().toLowerCase() === "true") attrs += ` data-active="true"`;
+    return `<div${attrs}${alignmentAttributes(tag, rawTag)}>`;
   }
 
   return `<${tag}${alignmentAttributes(tag, rawTag)}>`;

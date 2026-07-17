@@ -48,6 +48,34 @@ export function RichTextContent({
   async function handleClick(event: MouseEvent<HTMLDivElement>) {
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
+    const tabTrigger = target.closest<HTMLDivElement>("div[data-tab-trigger='true']");
+    const tabsBlock = tabTrigger?.closest<HTMLDivElement>("div[data-tabs='true']");
+    if (tabTrigger && tabsBlock) {
+      const index = Number.parseInt(tabTrigger.getAttribute("data-tab-index") ?? "0", 10);
+      const tabIndex = Number.isFinite(index) && index >= 0 ? index : 0;
+      const triggers = Array.from(
+        tabsBlock.querySelectorAll<HTMLDivElement>("div[data-tab-trigger='true']"),
+      );
+      const panels = Array.from(tabsBlock.querySelectorAll<HTMLDivElement>("div[data-tab-panel='true']"));
+
+      triggers.forEach((trigger) => {
+        if (Number.parseInt(trigger.getAttribute("data-tab-index") ?? "0", 10) === tabIndex) {
+          trigger.setAttribute("data-active", "true");
+        } else {
+          trigger.removeAttribute("data-active");
+        }
+      });
+
+      panels.forEach((panel) => {
+        if (Number.parseInt(panel.getAttribute("data-tab-index") ?? "0", 10) === tabIndex) {
+          panel.setAttribute("data-active", "true");
+        } else {
+          panel.removeAttribute("data-active");
+        }
+      });
+      return;
+    }
+
     const checklistItem = target.closest<HTMLLIElement>("ul[data-list='check'] > li");
     if (checklistItem) {
       const checked = checklistItem.getAttribute("data-checked") === "true";
