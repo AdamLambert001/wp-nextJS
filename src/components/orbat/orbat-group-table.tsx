@@ -114,12 +114,17 @@ function NameCellRead({
 
   const user = userFor(value, usersById, members);
   if (!user) {
-    return <span>{value}</span>;
+    return null;
+  }
+
+  const displayName = resolveOrbatDisplayName(user);
+  if (!displayName) {
+    return null;
   }
 
   return (
     <Link href={`/profile/${encodeURIComponent(user.id)}`} className="font-medium text-sky-300 hover:underline">
-      {resolveOrbatDisplayName(user)}
+      {displayName}
     </Link>
   );
 }
@@ -207,7 +212,7 @@ export function OrbatGroupTable({
               <SelectTrigger size="sm" className="h-8 w-[11rem]">
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent alignItemWithTrigger={false}>
                 <SelectItem value="__auto__">Auto (legacy)</SelectItem>
                 <SelectItem value={TRAINING_CATEGORY_ANYONE}>
                   Anyone (no badges)
@@ -333,6 +338,7 @@ export function OrbatGroupTable({
                       <OrbatMemberCombobox
                         value={row.assignedUserId}
                         members={members}
+                        usersById={usersById}
                         onChange={(assignedUserId) =>
                           updateRow(rowIndex, {
                             assignedUserId,

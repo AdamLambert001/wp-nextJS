@@ -12,6 +12,7 @@ export type WikiDocument = {
   needsReview: boolean;
   authorName: string;
   updatedByName: string;
+  viewCount: number;
   sortOrder: number;
   updatedAt: string | null;
   headings?: RichTextHeading[];

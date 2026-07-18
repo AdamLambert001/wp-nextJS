@@ -17,6 +17,7 @@ function mapDocument(row: {
   needsReview: boolean;
   authorName: string;
   updatedByName: string;
+  viewCount: number;
   sortOrder: number;
   updatedAt: Date;
 }): WikiDocument {
@@ -31,6 +32,7 @@ function mapDocument(row: {
     needsReview: row.needsReview,
     authorName: row.authorName,
     updatedByName: row.updatedByName,
+    viewCount: row.viewCount,
     sortOrder: row.sortOrder,
     updatedAt: row.updatedAt.toISOString(),
     headings: extractRichTextHeadings(row.bodyHtml),
@@ -128,6 +130,24 @@ export function findWikiDocumentLocationBySlug(
 
 export function findWikiCategoryBySlug(tree: WikiTree, slug: string): WikiCategory | null {
   return tree.categories.find((category) => category.slug === slug) ?? null;
+}
+
+export function updateWikiDocumentViewCount(
+  tree: WikiTree,
+  documentId: string,
+  viewCount: number,
+): WikiTree {
+  return {
+    categories: tree.categories.map((category) => ({
+      ...category,
+      sections: category.sections.map((section) => ({
+        ...section,
+        documents: section.documents.map((document) =>
+          document.id === documentId ? { ...document, viewCount } : document,
+        ),
+      })),
+    })),
+  };
 }
 
 export async function canEditWiki(): Promise<boolean> {

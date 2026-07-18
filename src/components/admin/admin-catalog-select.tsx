@@ -14,7 +14,7 @@ export const ADMIN_SELECT_TRIGGER_CLASS =
   "h-auto min-h-8 w-full max-w-none justify-between py-1.5 whitespace-normal *:data-[slot=select-value]:line-clamp-3 *:data-[slot=select-value]:whitespace-normal *:data-[slot=select-value]:text-left";
 
 export const ADMIN_SELECT_CONTENT_CLASS =
-  "min-w-[var(--anchor-width)] max-w-[min(36rem,95vw)]";
+  "w-[min(36rem,95vw)] min-w-[var(--anchor-width)] max-w-[min(36rem,95vw)]";
 
 type AdminCatalogSelectProps = {
   value: string;
@@ -56,7 +56,7 @@ export function AdminCatalogSelect({
             value={option.value}
             className="whitespace-normal"
           >
-            <span className="line-clamp-3 text-left">{option.label}</span>
+            <span className="whitespace-normal text-left">{option.label}</span>
           </SelectItem>
         ))}
       </SelectContent>

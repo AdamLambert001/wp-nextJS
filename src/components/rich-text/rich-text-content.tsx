@@ -21,7 +21,13 @@ export function RichTextContent({
   className,
 }: RichTextContentProps) {
   const html = useMemo(
-    () => enhanceCodeBlocks(sanitizeRichTextMarkup(value || emptyText, { addHeadingIds: true })),
+    () =>
+      enhanceCodeBlocks(
+        sanitizeRichTextMarkup(value || emptyText, {
+          addHeadingIds: true,
+          renderDropdownsAsText: true,
+        }),
+      ),
     [emptyText, value],
   );
 
@@ -45,18 +51,58 @@ export function RichTextContent({
     return /\.[a-z0-9]{1,12}$/i.test(safeTitle) ? safeTitle : `${safeTitle}.txt`;
   }
 
+  function animateTabPanel(panel: HTMLElement, direction: number) {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    panel.animate(
+      [
+        { opacity: 0, transform: `translateY(${direction * 10}px)`, filter: "blur(2px)" },
+        { opacity: 1, transform: "translateY(0)", filter: "blur(0)" },
+      ],
+      {
+        duration: 260,
+        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+      },
+    );
+  }
+
+  function animateTabsHeight(block: HTMLElement, previousHeight: number) {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const nextHeight = block.getBoundingClientRect().height;
+    if (!previousHeight || !nextHeight || Math.abs(previousHeight - nextHeight) < 2) return;
+    block.style.height = `${previousHeight}px`;
+    block.style.overflow = "hidden";
+    const animation = block.animate(
+      [{ height: `${previousHeight}px` }, { height: `${nextHeight}px` }],
+      {
+        duration: 260,
+        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+      },
+    );
+    block.style.height = `${nextHeight}px`;
+    animation.finished
+      .catch(() => undefined)
+      .finally(() => {
+        block.style.height = "";
+        block.style.overflow = "";
+      });
+  }
+
   async function handleClick(event: MouseEvent<HTMLDivElement>) {
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
     const tabTrigger = target.closest<HTMLDivElement>("div[data-tab-trigger='true']");
     const tabsBlock = tabTrigger?.closest<HTMLDivElement>("div[data-tabs='true']");
     if (tabTrigger && tabsBlock) {
+      const previousHeight = tabsBlock.getBoundingClientRect().height;
+      const scrollX = window.scrollX;
+      const scrollY = window.scrollY;
       const index = Number.parseInt(tabTrigger.getAttribute("data-tab-index") ?? "0", 10);
       const tabIndex = Number.isFinite(index) && index >= 0 ? index : 0;
       const triggers = Array.from(
         tabsBlock.querySelectorAll<HTMLDivElement>("div[data-tab-trigger='true']"),
       );
       const panels = Array.from(tabsBlock.querySelectorAll<HTMLDivElement>("div[data-tab-panel='true']"));
+      const previousIndex = panels.findIndex((panel) => panel.getAttribute("data-active") === "true");
 
       triggers.forEach((trigger) => {
         if (Number.parseInt(trigger.getAttribute("data-tab-index") ?? "0", 10) === tabIndex) {
@@ -73,6 +119,12 @@ export function RichTextContent({
           panel.removeAttribute("data-active");
         }
       });
+      const activePanel = panels.find((panel) => Number.parseInt(panel.getAttribute("data-tab-index") ?? "0", 10) === tabIndex);
+      if (activePanel && previousIndex !== tabIndex) {
+        animateTabsHeight(tabsBlock, previousHeight);
+        animateTabPanel(activePanel, tabIndex > previousIndex ? 1 : -1);
+        window.requestAnimationFrame(() => window.scrollTo(scrollX, scrollY));
+      }
       return;
     }
 

@@ -1,6 +1,12 @@
 import type { CSSProperties } from "react";
 import type { OrbatUserSummary } from "@/lib/orbat/types";
 
+function normalizeNickname(value: string | null | undefined): string {
+  const trimmed = String(value ?? "").trim();
+  if (!trimmed || trimmed === '""' || trimmed === "''") return "";
+  return trimmed;
+}
+
 export function resolveOrbatDisplayName(user: {
   id: string;
   displayName?: string | null;
@@ -9,7 +15,7 @@ export function resolveOrbatDisplayName(user: {
 }): string {
   const firstName = String(user.firstName ?? "").trim();
   const lastName = String(user.lastName ?? "").trim();
-  const nickname = String(user.displayName ?? "").trim();
+  const nickname = normalizeNickname(user.displayName);
   const firstInitialSource = firstName || nickname;
   const firstInitial = firstInitialSource
     ? `${firstInitialSource.charAt(0).toUpperCase()}.`
@@ -19,11 +25,7 @@ export function resolveOrbatDisplayName(user: {
     .map((part) => String(part ?? "").trim())
     .filter(Boolean);
 
-  if (parts.length) {
-    return parts.join(" ");
-  }
-
-  return String(user.id ?? "").trim();
+  return parts.join(" ");
 }
 
 export function memberSearchHaystack(user: OrbatUserSummary | {

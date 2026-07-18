@@ -12,6 +12,8 @@ const allowedTags = new Set([
   "blockquote",
   "br",
   "code",
+  "col",
+  "colgroup",
   "div",
   "em",
   "figure",
@@ -38,7 +40,7 @@ const allowedTags = new Set([
   "ul",
 ]);
 
-const selfClosingTags = new Set(["br", "hr", "img"]);
+const selfClosingTags = new Set(["br", "col", "hr", "img"]);
 const alignableTags = new Set(["blockquote", "div", "figure", "h2", "h3", "h4", "li", "p", "pre", "table"]);
 
 const richTextChecklistClassName =
@@ -50,16 +52,27 @@ const richTextChecklistClassName =
 
 const richTextTabsClassName =
   "[&_div[data-tabs=true]]:my-4 [&_div[data-tabs=true]]:overflow-hidden [&_div[data-tabs=true]]:rounded-lg [&_div[data-tabs=true]]:border [&_div[data-tabs=true]]:border-border [&_div[data-tabs=true]]:bg-card " +
-  "[&_div[data-tab-list=true]]:flex [&_div[data-tab-list=true]]:flex-wrap [&_div[data-tab-list=true]]:items-end [&_div[data-tab-list=true]]:gap-1 [&_div[data-tab-list=true]]:border-b [&_div[data-tab-list=true]]:border-border [&_div[data-tab-list=true]]:bg-muted/50 [&_div[data-tab-list=true]]:px-3 [&_div[data-tab-list=true]]:pt-3 " +
-  "[&_div[data-tab-trigger=true]]:-mb-px [&_div[data-tab-trigger=true]]:cursor-pointer [&_div[data-tab-trigger=true]]:rounded-t-md [&_div[data-tab-trigger=true]]:border [&_div[data-tab-trigger=true]]:border-transparent [&_div[data-tab-trigger=true]]:px-3 [&_div[data-tab-trigger=true]]:py-2 [&_div[data-tab-trigger=true]]:text-sm [&_div[data-tab-trigger=true]]:font-medium [&_div[data-tab-trigger=true]]:text-muted-foreground [&_div[data-tab-trigger=true]]:transition-colors " +
-  "[&_div[data-tab-trigger=true]:hover]:bg-background/70 [&_div[data-tab-trigger=true]:hover]:text-foreground [&_div[data-tab-trigger=true][data-active=true]]:border-border [&_div[data-tab-trigger=true][data-active=true]]:border-b-card [&_div[data-tab-trigger=true][data-active=true]]:bg-card [&_div[data-tab-trigger=true][data-active=true]]:text-foreground " +
+  "[&_div[data-tab-list=true]]:flex [&_div[data-tab-list=true]]:flex-wrap [&_div[data-tab-list=true]]:items-center [&_div[data-tab-list=true]]:gap-1 [&_div[data-tab-list=true]]:border-b [&_div[data-tab-list=true]]:border-border [&_div[data-tab-list=true]]:bg-muted [&_div[data-tab-list=true]]:p-1 " +
+  "[&_div[data-tab-trigger=true]]:cursor-pointer [&_div[data-tab-trigger=true]]:rounded-sm [&_div[data-tab-trigger=true]]:px-3 [&_div[data-tab-trigger=true]]:py-1.5 [&_div[data-tab-trigger=true]]:text-sm [&_div[data-tab-trigger=true]]:font-medium [&_div[data-tab-trigger=true]]:text-muted-foreground [&_div[data-tab-trigger=true]]:transition-all [&_div[data-tab-trigger=true]]:duration-200 [&_div[data-tab-trigger=true]]:ease-out " +
+  "[&_div[data-tab-trigger=true]:hover]:bg-background/70 [&_div[data-tab-trigger=true]:hover]:text-foreground [&_div[data-tab-trigger=true][data-active=true]]:scale-[1.02] [&_div[data-tab-trigger=true][data-active=true]]:bg-secondary [&_div[data-tab-trigger=true][data-active=true]]:text-secondary-foreground [&_div[data-tab-trigger=true][data-active=true]]:shadow-sm " +
   "[&_div[data-tab-panel=true]]:p-4 [&_div[data-tab-panel=true]:not([data-active=true])]:hidden";
 
+const richTextAlertClassName =
+  "[&_div[data-alert=true]]:my-4 [&_div[data-alert=true]]:flex [&_div[data-alert=true]]:items-start [&_div[data-alert=true]]:gap-3 [&_div[data-alert=true]]:rounded-none [&_div[data-alert=true]]:border [&_div[data-alert=true]]:border-l-4 [&_div[data-alert=true]]:p-4 " +
+  "[&_div[data-alert-icon=true]]:flex [&_div[data-alert-icon=true]]:size-7 [&_div[data-alert-icon=true]]:shrink-0 [&_div[data-alert-icon=true]]:items-center [&_div[data-alert-icon=true]]:justify-center [&_div[data-alert-icon=true]]:rounded-full [&_div[data-alert-icon=true]]:font-semibold " +
+  "[&_div[data-alert-content=true]]:min-w-0 [&_div[data-alert-content=true]]:space-y-1 [&_div[data-alert-content=true]>p]:my-0 " +
+  "[&_div[data-alert=true][data-alert-tone=blue]]:border-blue-500/70 [&_div[data-alert=true][data-alert-tone=blue]]:bg-blue-500/10 [&_div[data-alert=true][data-alert-tone=blue]_[data-alert-icon=true]]:bg-blue-500/20 [&_div[data-alert=true][data-alert-tone=blue]_[data-alert-icon=true]]:text-blue-300 " +
+  "[&_div[data-alert=true][data-alert-tone=green]]:border-emerald-500/70 [&_div[data-alert=true][data-alert-tone=green]]:bg-emerald-500/10 [&_div[data-alert=true][data-alert-tone=green]_[data-alert-icon=true]]:bg-emerald-500/20 [&_div[data-alert=true][data-alert-tone=green]_[data-alert-icon=true]]:text-emerald-300 " +
+  "[&_div[data-alert=true][data-alert-tone=yellow]]:border-yellow-500/70 [&_div[data-alert=true][data-alert-tone=yellow]]:bg-yellow-500/10 [&_div[data-alert=true][data-alert-tone=yellow]_[data-alert-icon=true]]:bg-yellow-500/20 [&_div[data-alert=true][data-alert-tone=yellow]_[data-alert-icon=true]]:text-yellow-300 " +
+  "[&_div[data-alert=true][data-alert-tone=red]]:border-red-500/70 [&_div[data-alert=true][data-alert-tone=red]]:bg-red-500/10 [&_div[data-alert=true][data-alert-tone=red]_[data-alert-icon=true]]:bg-red-500/20 [&_div[data-alert=true][data-alert-tone=red]_[data-alert-icon=true]]:text-red-300";
+
 export const richTextClassName =
-  "rich-text-content max-w-none [&_a]:text-secondary [&_a]:underline [&_a]:underline-offset-4 [&_blockquote]:my-3 [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.9em] [&_figure]:my-4 [&_h2]:mb-3 [&_h2]:mt-6 [&_h2]:scroll-mt-24 [&_h2]:text-2xl [&_h2]:font-semibold [&_h3]:mb-2 [&_h3]:mt-5 [&_h3]:scroll-mt-24 [&_h3]:text-xl [&_h3]:font-semibold [&_h4]:mb-2 [&_h4]:mt-4 [&_h4]:scroll-mt-24 [&_h4]:font-semibold [&_hr]:my-4 [&_hr]:border-border [&_iframe]:aspect-video [&_iframe]:w-full [&_iframe]:rounded-lg [&_iframe]:border [&_iframe]:border-border [&_img]:my-4 [&_img]:max-h-[520px] [&_img]:rounded-lg [&_img]:border [&_img]:border-border [&_img]:object-contain [&_li]:mt-1 [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-2 [&_pre]:my-0 [&_pre]:overflow-x-auto [&_pre]:whitespace-pre-wrap [&_pre]:rounded-b-lg [&_pre]:bg-muted/50 [&_pre]:p-4 [&_pre]:font-mono [&_pre]:text-sm [&_pre[data-title]]:before:mb-3 [&_pre[data-title]]:before:block [&_pre[data-title]]:before:border-b [&_pre[data-title]]:before:border-border [&_pre[data-title]]:before:pb-2 [&_pre[data-title]]:before:text-xs [&_pre[data-title]]:before:font-semibold [&_pre[data-title]]:before:text-muted-foreground [&_pre[data-title]]:before:content-[attr(data-title)] [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_strong]:font-semibold [&_table]:my-4 [&_table]:w-full [&_table]:border-collapse [&_table]:overflow-hidden [&_table]:rounded-lg [&_td]:border [&_td]:border-border [&_td]:p-2 [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:p-2 [&_th]:text-left [&_thead]:bg-muted [&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-6 " +
+  "rich-text-content max-w-none [&_a]:text-secondary [&_a]:underline [&_a]:underline-offset-4 [&_blockquote]:my-3 [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.9em] [&_figure]:my-4 [&_h2]:mb-3 [&_h2]:mt-6 [&_h2]:scroll-mt-24 [&_h2]:text-2xl [&_h2]:font-semibold [&_h3]:mb-2 [&_h3]:mt-5 [&_h3]:scroll-mt-24 [&_h3]:text-xl [&_h3]:font-semibold [&_h4]:mb-2 [&_h4]:mt-4 [&_h4]:scroll-mt-24 [&_h4]:font-semibold [&_hr]:my-4 [&_hr]:border-border [&_iframe]:aspect-video [&_iframe]:w-full [&_iframe]:rounded-lg [&_iframe]:border [&_iframe]:border-border [&_img]:my-4 [&_img]:max-h-[520px] [&_img]:rounded-lg [&_img]:border [&_img]:border-border [&_img]:object-contain [&_li]:mt-1 [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-2 [&_pre]:my-0 [&_pre]:overflow-x-auto [&_pre]:whitespace-pre-wrap [&_pre]:rounded-b-lg [&_pre]:bg-muted/50 [&_pre]:p-4 [&_pre]:font-mono [&_pre]:text-sm [&_pre[data-title]]:before:mb-3 [&_pre[data-title]]:before:block [&_pre[data-title]]:before:border-b [&_pre[data-title]]:before:border-border [&_pre[data-title]]:before:pb-2 [&_pre[data-title]]:before:text-xs [&_pre[data-title]]:before:font-semibold [&_pre[data-title]]:before:text-muted-foreground [&_pre[data-title]]:before:content-[attr(data-title)] [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_strong]:font-semibold [&_table]:my-4 [&_table]:w-full [&_table]:table-fixed [&_table]:border-separate [&_table]:border-spacing-0 [&_table]:overflow-hidden [&_table]:rounded-lg [&_td]:border [&_td]:border-border [&_td]:p-2 [&_td[data-dropdown-options]]:after:ml-2 [&_td[data-dropdown-options]]:after:text-muted-foreground [&_td[data-dropdown-options]]:after:content-['v'] [&_td[data-separator-after-column=true]]:border-r-4 [&_td[data-separator-after-column=true]]:border-r-secondary [&_td[data-separator-after-row=true]]:border-b-4 [&_td[data-separator-after-row=true]]:border-b-secondary [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:p-2 [&_th]:text-left [&_th[data-dropdown-options]]:after:ml-2 [&_th[data-dropdown-options]]:after:text-muted-foreground [&_th[data-dropdown-options]]:after:content-['v'] [&_th[data-separator-after-column=true]]:border-r-4 [&_th[data-separator-after-column=true]]:border-r-secondary [&_th[data-separator-after-row=true]]:border-b-4 [&_th[data-separator-after-row=true]]:border-b-secondary [&_thead]:bg-muted [&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-6 " +
   richTextChecklistClassName +
   " " +
-  richTextTabsClassName;
+  richTextTabsClassName +
+  " " +
+  richTextAlertClassName;
 
 export function escapeHtml(value: string) {
   return String(value || "")
@@ -137,6 +150,12 @@ function normalizeImageWidth(value: string) {
   return String(Math.max(10, Math.min(100, width)));
 }
 
+function normalizeTableColumnWidth(value: string) {
+  const width = Number.parseFloat(value.trim());
+  if (!Number.isFinite(width)) return "";
+  return String(Math.max(5, Math.min(95, width)).toFixed(2).replace(/\.?0+$/, ""));
+}
+
 function normalizeTabIndex(value: string) {
   const index = Number.parseInt(value.trim(), 10);
   if (!Number.isFinite(index) || index < 0) return "";
@@ -146,6 +165,40 @@ function normalizeTabIndex(value: string) {
 function normalizeCellColor(value: string) {
   const color = value.trim().toLowerCase();
   return /^#[0-9a-f]{6}$/.test(color) ? color : "";
+}
+
+function normalizeAlertTone(value: string) {
+  const tone = value.trim().toLowerCase();
+  return tone === "blue" || tone === "green" || tone === "yellow" || tone === "red" ? tone : "";
+}
+
+function normalizeDropdownOptions(value: string): string[] {
+  return decodeBasicEntities(value)
+    .split("|")
+    .map((option) => option.trim().replace(/\|/g, ""))
+    .filter(Boolean)
+    .slice(0, 20)
+    .map((option) => option.slice(0, 80));
+}
+
+function cellDropdownAttributes(rawTag: string, renderDropdownsAsText: boolean | undefined) {
+  if (renderDropdownsAsText) return "";
+  const options = normalizeDropdownOptions(getAttr(rawTag, "data-dropdown-options"));
+  if (!options.length) return "";
+  const rawDefault = decodeBasicEntities(getAttr(rawTag, "data-dropdown-default")).trim();
+  const defaultValue = options.includes(rawDefault) ? rawDefault : options[0] ?? "";
+  return ` data-dropdown-options="${escapeHtml(options.join("|"))}" data-dropdown-default="${escapeHtml(defaultValue)}"`;
+}
+
+function cellSeparatorAttributes(rawTag: string) {
+  let attrs = "";
+  if (getAttr(rawTag, "data-separator-after-row").trim().toLowerCase() === "true") {
+    attrs += ` data-separator-after-row="true"`;
+  }
+  if (getAttr(rawTag, "data-separator-after-column").trim().toLowerCase() === "true") {
+    attrs += ` data-separator-after-column="true"`;
+  }
+  return attrs;
 }
 
 function alignmentAttributes(tag: string, rawTag: string) {
@@ -198,7 +251,12 @@ export function getYouTubeEmbedUrl(input: string): string {
   }
 }
 
-function sanitizeOpeningTag(rawTag: string, tag: string) {
+type SanitizeRichTextOptions = {
+  addHeadingIds?: boolean;
+  renderDropdownsAsText?: boolean;
+};
+
+function sanitizeOpeningTag(rawTag: string, tag: string, options?: SanitizeRichTextOptions) {
   if (tag === "a") {
     const href = getAttr(rawTag, "href");
     if (!isSafeLinkUrl(href)) return "<a>";
@@ -230,6 +288,11 @@ function sanitizeOpeningTag(rawTag: string, tag: string) {
     return `<pre${title ? ` data-title="${escapeHtml(title)}"` : ""}${alignmentAttributes(tag, rawTag)}>`;
   }
 
+  if (tag === "col") {
+    const width = normalizeTableColumnWidth(getAttr(rawTag, "data-width") || getAttr(rawTag, "width"));
+    return width ? `<col data-width="${width}" style="width:${width}%;">` : "<col>";
+  }
+
   if (tag === "ul" && getAttr(rawTag, "data-list").trim().toLowerCase() === "check") {
     return `<ul data-list="check">`;
   }
@@ -240,9 +303,11 @@ function sanitizeOpeningTag(rawTag: string, tag: string) {
 
   if (tag === "td" || tag === "th") {
     const color = normalizeCellColor(getAttr(rawTag, "data-cell-color"));
+    const dropdownAttrs = cellDropdownAttributes(rawTag, options?.renderDropdownsAsText);
+    const separatorAttrs = cellSeparatorAttributes(rawTag);
     return color
-      ? `<${tag} data-cell-color="${color}" style="background-color:${color};">`
-      : `<${tag}>`;
+      ? `<${tag} data-cell-color="${color}"${dropdownAttrs}${separatorAttrs} style="background-color:${color};">`
+      : `<${tag}${dropdownAttrs}${separatorAttrs}>`;
   }
 
   if (tag === "div") {
@@ -257,6 +322,16 @@ function sanitizeOpeningTag(rawTag: string, tag: string) {
     const tabIndex = normalizeTabIndex(getAttr(rawTag, "data-tab-index"));
     if (tabIndex) attrs += ` data-tab-index="${tabIndex}"`;
     if (getAttr(rawTag, "data-active").trim().toLowerCase() === "true") attrs += ` data-active="true"`;
+    if (getAttr(rawTag, "data-alert").trim().toLowerCase() === "true") {
+      const tone = normalizeAlertTone(getAttr(rawTag, "data-alert-tone"));
+      attrs += ` data-alert="true"${tone ? ` data-alert-tone="${tone}"` : ""}`;
+    }
+    if (getAttr(rawTag, "data-alert-icon").trim().toLowerCase() === "true") {
+      attrs += ` data-alert-icon="true" contenteditable="false"`;
+    }
+    if (getAttr(rawTag, "data-alert-content").trim().toLowerCase() === "true") {
+      attrs += ` data-alert-content="true"`;
+    }
     return `<div${attrs}${alignmentAttributes(tag, rawTag)}>`;
   }
 
@@ -276,7 +351,7 @@ function addHeadingIds(html: string) {
   });
 }
 
-export function sanitizeRichTextMarkup(value: string, options?: { addHeadingIds?: boolean }) {
+export function sanitizeRichTextMarkup(value: string, options?: SanitizeRichTextOptions) {
   const raw = stripClipboardMarkers(value);
 
   if (!/<\/?[a-z][\s\S]*>/i.test(raw)) {
@@ -297,7 +372,7 @@ export function sanitizeRichTextMarkup(value: string, options?: { addHeadingIds?
       if (closing && !selfClosingTags.has(tag)) {
         clean += `</${tag}>`;
       } else {
-        clean += sanitizeOpeningTag(match[0], tag);
+        clean += sanitizeOpeningTag(match[0], tag, options);
       }
     }
 

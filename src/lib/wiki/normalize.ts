@@ -7,6 +7,11 @@ function asString(value: unknown): string {
   return String(value ?? "").trim();
 }
 
+function asNonNegativeInteger(value: unknown): number {
+  const number = Number(value);
+  return Number.isInteger(number) && number > 0 ? number : 0;
+}
+
 function uniqueSlug(base: string, seen: Set<string>, fallback: string) {
   const cleanBase = slugifyInput(base) || fallback;
   let slug = cleanBase;
@@ -75,6 +80,7 @@ export function normalizeWikiTree(input: unknown): WikiTree {
               needsReview: Boolean(document.needsReview),
               authorName: asString(document.authorName),
               updatedByName: asString(document.updatedByName),
+              viewCount: asNonNegativeInteger(document.viewCount),
               sortOrder: documentIndex,
               updatedAt: document.updatedAt ?? null,
             };

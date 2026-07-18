@@ -11,6 +11,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  ADMIN_SELECT_CONTENT_CLASS,
+  ADMIN_SELECT_TRIGGER_CLASS,
+} from "@/components/admin/admin-catalog-select";
 import type { AdminPickerUser } from "@/lib/admin/load-admin-actions-data";
 import type { OrbatFilterSection } from "@/lib/orbat/filter-sections";
 
@@ -69,6 +73,9 @@ export function UserPicker({
       }),
     [selectedIds, users],
   );
+  const selectedOrbatLabel = orbatFilter
+    ? orbatSections.find((section) => section.key === orbatFilter)?.label ?? ""
+    : "";
 
   function toggleUser(userId: string, checked: boolean) {
     const next = new Set(selectedIds);
@@ -102,14 +109,23 @@ export function UserPicker({
                 onOrbatFilterChange(!value || value === "__all__" ? "" : value)
               }
             >
-              <SelectTrigger id={`${idPrefix}-orbat-filter`}>
-                <SelectValue placeholder="All sections" />
+              <SelectTrigger
+                id={`${idPrefix}-orbat-filter`}
+                className={ADMIN_SELECT_TRIGGER_CLASS}
+              >
+                <SelectValue placeholder="All sections">
+                  {selectedOrbatLabel || "All sections"}
+                </SelectValue>
               </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all__">All sections</SelectItem>
+              <SelectContent className={ADMIN_SELECT_CONTENT_CLASS}>
+                <SelectItem value="__all__" className="whitespace-normal">
+                  <span className="whitespace-normal text-left">All sections</span>
+                </SelectItem>
                 {orbatSections.map((section) => (
-                  <SelectItem key={section.key} value={section.key}>
-                    {section.label} ({section.memberIds.size})
+                  <SelectItem key={section.key} value={section.key} className="whitespace-normal">
+                    <span className="whitespace-normal text-left">
+                      {section.label} ({section.memberIds.size})
+                    </span>
                   </SelectItem>
                 ))}
               </SelectContent>

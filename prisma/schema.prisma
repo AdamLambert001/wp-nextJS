@@ -434,6 +434,7 @@ model WikiDocument {
   needsReview   Boolean     @default(false) @map("needs_review")
   authorName    String      @default("") @map("author_name")
   updatedByName String      @default("") @map("updated_by_name")
+  viewCount     Int         @default(0) @map("view_count")
   sortOrder     Int         @default(0) @map("sort_order")
   createdAt     DateTime    @default(now()) @map("created_at")
   updatedAt     DateTime    @updatedAt @map("updated_at")

@@ -169,7 +169,7 @@ export async function loadOrbatMemberOptions(): Promise<OrbatMemberOption[]> {
 
   return records.map((record) => ({
     id: record.id,
-    displayName: String(record.displayName ?? "").trim() || record.id,
+    displayName: String(record.displayName ?? "").trim(),
     rank: record.rank,
     firstName: record.firstName,
     lastName: record.lastName,

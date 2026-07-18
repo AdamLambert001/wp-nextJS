@@ -19,6 +19,7 @@ type ExistingWikiDocument = {
   needsReview: boolean;
   authorName: string;
   updatedByName: string;
+  viewCount: number;
 };
 
 function wikiDocumentChanged(document: ExistingWikiDocument, next: WikiTree["categories"][number]["sections"][number]["documents"][number]) {
@@ -50,6 +51,7 @@ export async function saveWikiTree(input: unknown, options: SaveWikiTreeOptions 
       needsReview: true,
       authorName: true,
       updatedByName: true,
+      viewCount: true,
     },
   });
 
@@ -103,6 +105,7 @@ export async function saveWikiTree(input: unknown, options: SaveWikiTreeOptions 
                     needsReview,
                     authorName,
                     updatedByName,
+                    viewCount: existingDocument?.viewCount ?? document.viewCount,
                     sortOrder: document.sortOrder,
                   };
                 }),

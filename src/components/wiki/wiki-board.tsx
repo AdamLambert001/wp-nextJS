@@ -11,7 +11,7 @@ import {
   type CSSProperties,
   type DragEvent,
 } from "react";
-import { ChevronDownIcon, SearchIcon } from "lucide-react";
+import { ChevronDownIcon, EyeIcon, SearchIcon } from "lucide-react";
 import { saveWikiTreeAction } from "@/app/wiki/actions";
 import { ImageUrlOrUpload } from "@/components/edgestore/image-url-or-upload";
 import { RichTextContent } from "@/components/rich-text/rich-text-content";
@@ -163,6 +163,19 @@ function matchesQuery(value: string | null | undefined, query: string) {
   return String(value ?? "").toLowerCase().includes(query);
 }
 
+function formatViewCount(viewCount: number) {
+  return `${viewCount.toLocaleString()} view${viewCount === 1 ? "" : "s"}`;
+}
+
+function WikiViewCount({ viewCount }: { viewCount: number }) {
+  return (
+    <span className="inline-flex items-center gap-1">
+      <EyeIcon className="size-3.5" aria-hidden="true" />
+      {formatViewCount(viewCount)}
+    </span>
+  );
+}
+
 function filterWikiTreeBySearch(tree: WikiTree, searchQuery: string): WikiTree {
   const query = searchQuery.trim().toLowerCase();
   if (!query) return tree;
@@ -311,6 +324,7 @@ function createDocument(index: number, title = `New Document ${index}`, needsRev
     needsReview,
     authorName: "",
     updatedByName: "",
+    viewCount: 0,
     sortOrder: index,
     updatedAt: null,
     headings: [],
@@ -1184,6 +1198,7 @@ function WikiDocumentView({
           {document.summary ? <p className="text-lg text-muted-foreground">{document.summary}</p> : null}
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
             {document.authorName ? <span>Author: {document.authorName}</span> : null}
+            <WikiViewCount viewCount={document.viewCount} />
             {document.updatedByName ? <span>Last updated by: {document.updatedByName}</span> : null}
             {document.updatedAt ? <span>Updated {new Date(document.updatedAt).toLocaleString()}</span> : null}
           </div>
@@ -1369,19 +1384,18 @@ function WikiCategoryView({
                       <CardHeader>
                         <CardTitle className="text-base">{document.title}</CardTitle>
                       </CardHeader>
-                      {document.summary || document.authorName || document.updatedAt ? (
-                        <CardContent className="space-y-3 text-sm text-muted-foreground">
-                          {document.summary ? <p>{document.summary}</p> : null}
-                          {document.authorName || document.updatedAt ? (
-                            <div className="space-y-1 text-xs">
-                              {document.authorName ? <p>Author: {document.authorName}</p> : null}
-                              {document.updatedAt ? (
-                                <p>Updated {new Date(document.updatedAt).toLocaleDateString()}</p>
-                              ) : null}
-                            </div>
+                      <CardContent className="space-y-3 text-sm text-muted-foreground">
+                        {document.summary ? <p>{document.summary}</p> : null}
+                        <div className="space-y-1 text-xs">
+                          {document.authorName ? <p>Author: {document.authorName}</p> : null}
+                          <p>
+                            <WikiViewCount viewCount={document.viewCount} />
+                          </p>
+                          {document.updatedAt ? (
+                            <p>Updated {new Date(document.updatedAt).toLocaleDateString()}</p>
                           ) : null}
-                        </CardContent>
-                      ) : null}
+                        </div>
+                      </CardContent>
                     </Card>
                   </Link>
                 ))}

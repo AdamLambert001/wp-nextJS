@@ -1,0 +1,2 @@
+ALTER TABLE "wiki_documents"
+ADD COLUMN IF NOT EXISTS "view_count" INTEGER NOT NULL DEFAULT 0;

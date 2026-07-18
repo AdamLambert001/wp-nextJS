@@ -43,10 +43,7 @@ export function AdminSearchCombobox({
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!open) {
-      setQuery("");
-      return;
-    }
+    if (!open) return;
 
     requestAnimationFrame(() => {
       inputRef.current?.focus({ preventScroll: true });
@@ -62,7 +59,13 @@ export function AdminSearchCombobox({
   const selectedLabel = labelForValue(value, choices);
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(nextOpen) => {
+        setOpen(nextOpen);
+        if (!nextOpen) setQuery("");
+      }}
+    >
       <PopoverTrigger
         render={
           <Button
@@ -87,7 +90,7 @@ export function AdminSearchCombobox({
         <ChevronsUpDown className="size-3.5 shrink-0 opacity-60" />
       </PopoverTrigger>
       <PopoverContent
-        className="w-[var(--anchor-width)] min-w-[14rem] max-w-[min(36rem,95vw)] p-2"
+        className="w-[min(36rem,95vw)] min-w-[max(var(--anchor-width),14rem)] max-w-[min(36rem,95vw)] p-2"
         align="start"
       >
         <Input

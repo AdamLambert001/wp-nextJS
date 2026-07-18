@@ -9,8 +9,10 @@ import {
   findWikiDocumentBySlug,
   findWikiDocumentLocationBySlug,
   loadWikiTree,
+  updateWikiDocumentViewCount,
 } from "@/lib/wiki/load";
 import { buildWikiMetadata, restrictedWikiMetadata } from "@/lib/wiki/metadata";
+import { recordWikiDocumentView } from "@/lib/wiki/views";
 
 type WikiDocumentPageProps = {
   params: Promise<{ slug: string }>;
@@ -63,11 +65,12 @@ export default async function WikiDocumentPage({ params }: WikiDocumentPageProps
   }
 
   const visibleTree = canEdit ? tree : filterWikiTreeForAccess(tree, access);
+  const viewCount = await recordWikiDocumentView(document.id);
 
   return (
     <main className="w-full">
       <WikiBoard
-        initialTree={visibleTree}
+        initialTree={updateWikiDocumentViewCount(visibleTree, document.id, viewCount)}
         activeSlug={slug}
         canEdit={canEdit}
         reviewByDefault={reviewByDefault}

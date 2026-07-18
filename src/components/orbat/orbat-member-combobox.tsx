@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/popover";
 import { ORBAT_SLOT_OPEN_ID } from "@/lib/orbat/constants";
 import { memberSearchHaystack, resolveOrbatDisplayName } from "@/lib/orbat/display";
-import type { OrbatMemberOption } from "@/lib/orbat/types";
+import type { OrbatMemberOption, OrbatUserSummary } from "@/lib/orbat/types";
 import { ChevronsUpDown } from "lucide-react";
 
 type MemberChoice = {
@@ -22,12 +22,14 @@ type MemberChoice = {
 type OrbatMemberComboboxProps = {
   value: string;
   members: OrbatMemberOption[];
+  usersById?: Record<string, OrbatUserSummary>;
   onChange: (value: string) => void;
   disabled?: boolean;
 };
 
 function buildChoices(
   members: OrbatMemberOption[],
+  usersById: Record<string, OrbatUserSummary>,
   currentValue: string,
 ): MemberChoice[] {
   const choices: MemberChoice[] = [
@@ -44,7 +46,7 @@ function buildChoices(
     const id = String(member.id ?? "").trim();
     if (!id || seen.has(id)) continue;
     seen.add(id);
-    const label = `${resolveOrbatDisplayName(member)} (${id})`;
+    const label = resolveOrbatDisplayName(member);
     choices.push({
       value: id,
       label,
@@ -60,7 +62,14 @@ function buildChoices(
 
   const current = String(currentValue ?? "").trim();
   if (current && current !== ORBAT_SLOT_OPEN_ID && !seen.has(current)) {
-    choices.push({ value: current, label: current, hay: current.toLowerCase() });
+    const cached = usersById[current];
+    choices.push({
+      value: current,
+      label: cached ? resolveOrbatDisplayName(cached) : "",
+      hay: cached
+        ? memberSearchHaystack(cached).toLowerCase()
+        : current.toLowerCase(),
+    });
   }
 
   return choices;
@@ -68,21 +77,23 @@ function buildChoices(
 
 function labelForValue(value: string, choices: MemberChoice[]): string {
   const match = choices.find((choice) => choice.value === value);
-  return match?.label ?? value;
+  return match?.label ?? "";
 }
 
 export function OrbatMemberCombobox({
   value,
   members,
+  usersById = {},
   onChange,
   disabled = false,
 }: OrbatMemberComboboxProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const choices = useMemo(
-    () => buildChoices(members, value),
-    [members, value],
+    () => buildChoices(members, usersById, value),
+    [members, usersById, value],
   );
 
   const filtered = useMemo(() => {
@@ -90,6 +101,19 @@ export function OrbatMemberCombobox({
     if (!needle) return choices;
     return choices.filter((choice) => choice.hay.includes(needle));
   }, [choices, query]);
+
+  const selectedLabel = labelForValue(value, choices);
+
+  useEffect(() => {
+    if (!open) {
+      setQuery("");
+      return;
+    }
+
+    requestAnimationFrame(() => {
+      inputRef.current?.focus({ preventScroll: true });
+    });
+  }, [open]);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -104,16 +128,16 @@ export function OrbatMemberCombobox({
           />
         }
       >
-        <span className="truncate">{labelForValue(value, choices)}</span>
+        <span className="truncate">{selectedLabel}</span>
         <ChevronsUpDown className="size-3.5 shrink-0 opacity-60" />
       </PopoverTrigger>
       <PopoverContent className="w-[var(--anchor-width)] min-w-[12rem] p-2" align="start">
         <Input
+          ref={inputRef}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search members…"
           className="mb-2 h-8"
-          autoFocus
         />
         <div className="max-h-56 overflow-y-auto">
           {filtered.length ? (

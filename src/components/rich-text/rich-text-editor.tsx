@@ -8,11 +8,13 @@ import {
   useState,
   type ClipboardEvent as ReactClipboardEvent,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
 } from "react";
 import {
   AlignCenterIcon,
   AlignLeftIcon,
   AlignRightIcon,
+  AlertTriangleIcon,
   CircleIcon,
   Code2Icon,
   ImageIcon,
@@ -25,6 +27,18 @@ import {
 } from "lucide-react";
 import { ImageUrlOrUpload } from "@/components/edgestore/image-url-or-upload";
 import { Button } from "@/components/ui/button";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuGroup,
+  ContextMenuItem,
+  ContextMenuLabel,
+  ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
 import {
   Dialog,
   DialogContent,
@@ -93,6 +107,40 @@ type SelectedTableState = {
   cellColor: string;
   columns: number;
   rows: number;
+  selectedCells: number;
+};
+
+type TableSelectionState = {
+  startRow: number;
+  endRow: number;
+  startColumn: number;
+  endColumn: number;
+};
+
+type TableResizeHandle = {
+  index: number;
+  left: number;
+  top: number;
+  height: number;
+};
+
+type TableResizeState = {
+  table: HTMLTableElement;
+  columnIndex: number;
+  startX: number;
+  tableWidth: number;
+  leftWidth: number;
+  rightWidth: number;
+};
+
+type DropdownApplyScope = "cell" | "selection" | "row" | "column";
+type AlertTone = "blue" | "green" | "yellow" | "red";
+
+type TableDropdownMenuState = {
+  options: string[];
+  activeValue: string;
+  left: number;
+  top: number;
 };
 
 export function RichTextEditor({
@@ -108,6 +156,11 @@ export function RichTextEditor({
   const selectedLinkRef = useRef<HTMLAnchorElement | null>(null);
   const selectedTabsBlockRef = useRef<HTMLDivElement | null>(null);
   const selectedTableCellRef = useRef<HTMLTableCellElement | null>(null);
+  const selectedTableRef = useRef<HTMLTableElement | null>(null);
+  const tableSelectionAnchorRef = useRef<HTMLTableCellElement | null>(null);
+  const tableResizeStateRef = useRef<TableResizeState | null>(null);
+  const tableDropdownCellRef = useRef<HTMLTableCellElement | null>(null);
+  const dropdownApplyScopeRef = useRef<DropdownApplyScope>("cell");
   const [activeFormats, setActiveFormats] = useState<ActiveFormats>(emptyActiveFormats);
   const [imageDialogOpen, setImageDialogOpen] = useState(false);
   const [imageUrl, setImageUrl] = useState("");
@@ -120,6 +173,10 @@ export function RichTextEditor({
   const [linkUrl, setLinkUrl] = useState("");
   const [youtubeDialogOpen, setYoutubeDialogOpen] = useState(false);
   const [youtubeUrl, setYoutubeUrl] = useState("");
+  const [alertDialogOpen, setAlertDialogOpen] = useState(false);
+  const [alertTone, setAlertTone] = useState<AlertTone>("blue");
+  const [alertTitle, setAlertTitle] = useState("Info");
+  const [alertDescription, setAlertDescription] = useState("Add your alert details here.");
   const [codeDialogOpen, setCodeDialogOpen] = useState(false);
   const [codeTitleDialogOpen, setCodeTitleDialogOpen] = useState(false);
   const [codeTitle, setCodeTitle] = useState("");
@@ -130,6 +187,12 @@ export function RichTextEditor({
   const [tabNameDraft, setTabNameDraft] = useState("");
   const [tableState, setTableState] = useState<SelectedTableState | null>(null);
   const [tableCellColorDraft, setTableCellColorDraft] = useState("#fff7cc");
+  const [tableSelection, setTableSelection] = useState<TableSelectionState | null>(null);
+  const [tableResizeHandles, setTableResizeHandles] = useState<TableResizeHandle[]>([]);
+  const [dropdownDialogOpen, setDropdownDialogOpen] = useState(false);
+  const [dropdownOptionsDraft, setDropdownOptionsDraft] = useState("Option 1\nOption 2\nOption 3");
+  const [dropdownDefaultDraft, setDropdownDefaultDraft] = useState("Option 1");
+  const [tableDropdownMenu, setTableDropdownMenu] = useState<TableDropdownMenuState | null>(null);
   const [wikiLinkMenu, setWikiLinkMenu] = useState<{
     query: string;
     left: number;
@@ -415,9 +478,49 @@ export function RichTextEditor({
     });
   }
 
+  function animateTabPanel(panel: HTMLElement, direction: number) {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    panel.animate(
+      [
+        { opacity: 0, transform: `translateY(${direction * 10}px)`, filter: "blur(2px)" },
+        { opacity: 1, transform: "translateY(0)", filter: "blur(0)" },
+      ],
+      {
+        duration: 260,
+        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+      },
+    );
+  }
+
+  function animateTabsHeight(block: HTMLElement, previousHeight: number) {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const nextHeight = block.getBoundingClientRect().height;
+    if (!previousHeight || !nextHeight || Math.abs(previousHeight - nextHeight) < 2) return;
+    block.style.height = `${previousHeight}px`;
+    block.style.overflow = "hidden";
+    const animation = block.animate(
+      [{ height: `${previousHeight}px` }, { height: `${nextHeight}px` }],
+      {
+        duration: 260,
+        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+      },
+    );
+    block.style.height = `${nextHeight}px`;
+    animation.finished
+      .catch(() => undefined)
+      .finally(() => {
+        block.style.height = "";
+        block.style.overflow = "";
+      });
+  }
+
   function setActiveTab(block: HTMLDivElement, tabIndex: number, moveCaret = false) {
     const { triggers, panels } = tabsParts(block);
     const safeIndex = Math.max(0, Math.min(tabIndex, Math.min(triggers.length, panels.length) - 1));
+    const previousIndex = panels.findIndex((panel) => panel.getAttribute("data-active") === "true");
+    const previousHeight = block.getBoundingClientRect().height;
+    const scrollX = window.scrollX;
+    const scrollY = window.scrollY;
 
     triggers.forEach((trigger, index) => {
       if (index === safeIndex) {
@@ -437,6 +540,11 @@ export function RichTextEditor({
 
     selectedTabsBlockRef.current = block;
     updateSelectedTabsState(block);
+    if (panels[safeIndex] && previousIndex !== safeIndex) {
+      animateTabsHeight(block, previousHeight);
+      animateTabPanel(panels[safeIndex], safeIndex > previousIndex ? 1 : -1);
+      window.requestAnimationFrame(() => window.scrollTo(scrollX, scrollY));
+    }
     if (moveCaret) {
       const panel = panels[safeIndex];
       if (panel) placeCaretInElement(panel, true);
@@ -470,27 +578,206 @@ export function RichTextEditor({
     return cell && editor?.contains(cell) ? cell : null;
   }
 
-  function updateSelectedTableState(cell = getSelectedTableCell()) {
+  function tableRows(table: HTMLTableElement) {
+    return Array.from(table.querySelectorAll("tr"));
+  }
+
+  function tableColumnCount(table: HTMLTableElement) {
+    return Math.max(...tableRows(table).map((row) => row.cells.length), 0);
+  }
+
+  function normalizePercent(value: number, min = 5, max = 95) {
+    return Math.max(min, Math.min(max, value));
+  }
+
+  function formatPercent(value: number) {
+    return normalizePercent(value).toFixed(2).replace(/\.?0+$/, "");
+  }
+
+  function parseColumnWidth(column: HTMLTableColElement | null, fallback: number) {
+    const raw = column?.getAttribute("data-width") ?? column?.style.width ?? "";
+    const width = Number.parseFloat(raw);
+    return Number.isFinite(width) && width > 0 ? width : fallback;
+  }
+
+  function setColumnWidth(column: HTMLTableColElement, width: number) {
+    const value = formatPercent(width);
+    column.setAttribute("data-width", value);
+    column.style.width = `${value}%`;
+  }
+
+  function ensureTableColgroup(table: HTMLTableElement) {
+    const columns = tableColumnCount(table);
+    let colgroup = table.querySelector<HTMLTableColElement>(":scope > colgroup");
+    if (!colgroup) {
+      colgroup = document.createElement("colgroup");
+      table.insertBefore(colgroup, table.firstChild);
+    }
+
+    const existingColumns = Array.from(colgroup.querySelectorAll<HTMLTableColElement>(":scope > col"));
+    const fallbackWidth = columns ? 100 / columns : 100;
+    while (existingColumns.length < columns) {
+      const column = document.createElement("col");
+      setColumnWidth(column, fallbackWidth);
+      colgroup.appendChild(column);
+      existingColumns.push(column);
+    }
+    while (existingColumns.length > columns) {
+      existingColumns.pop()?.remove();
+    }
+
+    const cols = Array.from(colgroup.querySelectorAll<HTMLTableColElement>(":scope > col"));
+    if (cols.length) {
+      const widths = cols.map((column) => parseColumnWidth(column, fallbackWidth));
+      const total = widths.reduce((sum, width) => sum + width, 0) || 100;
+      cols.forEach((column, index) => setColumnWidth(column, (widths[index] / total) * 100));
+    }
+    return colgroup;
+  }
+
+  function tableCellPosition(cell: HTMLTableCellElement) {
+    const row = cell.parentElement instanceof HTMLTableRowElement ? cell.parentElement : null;
+    const table = cell.closest("table");
+    if (!row || !(table instanceof HTMLTableElement)) return null;
+    const rows = tableRows(table);
+    const rowIndex = rows.indexOf(row);
+    return rowIndex === -1 ? null : { table, row, rowIndex, columnIndex: cell.cellIndex };
+  }
+
+  function cellsInRange(table: HTMLTableElement, selection: TableSelectionState | null) {
+    if (!selection) return [];
+    const minRow = Math.min(selection.startRow, selection.endRow);
+    const maxRow = Math.max(selection.startRow, selection.endRow);
+    const minColumn = Math.min(selection.startColumn, selection.endColumn);
+    const maxColumn = Math.max(selection.startColumn, selection.endColumn);
+    return tableRows(table).flatMap((row, rowIndex) => {
+      if (rowIndex < minRow || rowIndex > maxRow) return [];
+      return Array.from(row.cells).filter(
+        (cell) => cell.cellIndex >= minColumn && cell.cellIndex <= maxColumn,
+      );
+    });
+  }
+
+  function clearTableSelectionMarkers(table: HTMLTableElement | null = selectedTableRef.current) {
+    table?.querySelectorAll("[data-editor-selected='true']").forEach((cell) => {
+      cell.removeAttribute("data-editor-selected");
+    });
+  }
+
+  function markTableSelection(table: HTMLTableElement, selection: TableSelectionState | null) {
+    clearTableSelectionMarkers(table);
+    cellsInRange(table, selection).forEach((cell) => {
+      cell.setAttribute("data-editor-selected", "true");
+    });
+  }
+
+  function updateTableResizeHandles(table: HTMLTableElement | null = selectedTableRef.current) {
+    if (!table || !editorRef.current?.contains(table)) {
+      setTableResizeHandles([]);
+      return;
+    }
+    const colgroup = ensureTableColgroup(table);
+    const columns = Array.from(colgroup.querySelectorAll<HTMLTableColElement>(":scope > col"));
+    if (columns.length <= 1) {
+      setTableResizeHandles([]);
+      return;
+    }
+    const rect = table.getBoundingClientRect();
+    let runningWidth = 0;
+    setTableResizeHandles(
+      columns.slice(0, -1).map((column, index) => {
+        runningWidth += parseColumnWidth(column, 100 / columns.length);
+        return {
+          index,
+          left: rect.left + rect.width * (runningWidth / 100),
+          top: rect.top,
+          height: rect.height,
+        };
+      }),
+    );
+  }
+
+  function selectedTableCells() {
+    const table = selectedTableRef.current;
+    const fallbackCell = getSelectedTableCell();
+    if (!table) return fallbackCell ? [fallbackCell] : [];
+    const cells = cellsInRange(table, tableSelection);
+    return cells.length ? cells : fallbackCell ? [fallbackCell] : [];
+  }
+
+  function updateSelectedTableState(
+    cell = getSelectedTableCell(),
+    selectionOverride: TableSelectionState | null = tableSelection,
+  ) {
     const editor = editorRef.current;
     if (!cell || !editor?.contains(cell)) {
+      const previousTable = selectedTableRef.current;
       selectedTableCellRef.current = null;
+      selectedTableRef.current = null;
+      tableSelectionAnchorRef.current = null;
+      clearTableSelectionMarkers(previousTable);
+      setTableSelection(null);
+      setTableResizeHandles([]);
       setTableState(null);
       return;
     }
 
     const table = cell.closest("table");
     if (!table || !editor.contains(table)) {
+      const previousTable = selectedTableRef.current;
       selectedTableCellRef.current = null;
+      selectedTableRef.current = null;
+      tableSelectionAnchorRef.current = null;
+      clearTableSelectionMarkers(previousTable);
+      setTableSelection(null);
+      setTableResizeHandles([]);
       setTableState(null);
       return;
     }
 
     selectedTableCellRef.current = cell;
-    const rows = Array.from(table.querySelectorAll("tr"));
-    const columns = Math.max(...rows.map((row) => row.cells.length), 0);
+    selectedTableRef.current = table;
+    ensureTableColgroup(table);
+    const rows = tableRows(table);
+    const columns = tableColumnCount(table);
     const cellColor = cell.getAttribute("data-cell-color") || "#fff7cc";
     setTableCellColorDraft(cellColor);
-    setTableState({ cellColor, columns, rows: rows.length });
+    const selectedCells = cellsInRange(table, selectionOverride).length || 1;
+    setTableState({ cellColor, columns, rows: rows.length, selectedCells });
+    updateTableResizeHandles(table);
+  }
+
+  function selectTableCell(cell: HTMLTableCellElement, extendSelection: boolean) {
+    const position = tableCellPosition(cell);
+    if (!position) return;
+    const { table, rowIndex, columnIndex } = position;
+    selectedTableCellRef.current = cell;
+    selectedTableRef.current = table;
+    ensureTableColgroup(table);
+
+    const anchor = tableSelectionAnchorRef.current;
+    const anchorPosition = anchor && table.contains(anchor) ? tableCellPosition(anchor) : null;
+    const selection =
+      extendSelection && anchorPosition?.table === table
+        ? {
+            startRow: anchorPosition.rowIndex,
+            endRow: rowIndex,
+            startColumn: anchorPosition.columnIndex,
+            endColumn: columnIndex,
+          }
+        : {
+            startRow: rowIndex,
+            endRow: rowIndex,
+            startColumn: columnIndex,
+            endColumn: columnIndex,
+          };
+
+    if (!extendSelection || anchorPosition?.table !== table) {
+      tableSelectionAnchorRef.current = cell;
+    }
+    setTableSelection(selection);
+    markTableSelection(table, selection);
+    updateSelectedTableState(cell, selection);
   }
 
   function tableEditContext() {
@@ -586,6 +873,7 @@ export function RichTextEditor({
       selectedTableCellRef.current = insertedCell;
       placeCaretInElement(insertedCell, true);
     }
+    ensureTableColgroup(context.table);
     emitChange();
     updateSelectedTableState(insertedCell ?? context.cell);
   }
@@ -612,6 +900,7 @@ export function RichTextEditor({
       if (row === context.row) nextCell = fallback;
       cell?.remove();
     });
+    ensureTableColgroup(context.table);
 
     if (nextCell) {
       selectedTableCellRef.current = nextCell;
@@ -627,9 +916,9 @@ export function RichTextEditor({
   }
 
   function applyTableCellColor() {
-    const cell = getSelectedTableCell();
+    const cells = selectedTableCells();
     const color = normalizeTableCellColor(tableCellColorDraft);
-    if (!cell) {
+    if (!cells.length) {
       toast.error("Click inside a table cell first.");
       return;
     }
@@ -638,25 +927,278 @@ export function RichTextEditor({
       return;
     }
 
-    cell.setAttribute("data-cell-color", color);
-    cell.style.backgroundColor = color;
-    selectedTableCellRef.current = cell;
+    cells.forEach((cell) => {
+      cell.setAttribute("data-cell-color", color);
+      cell.style.backgroundColor = color;
+    });
+    selectedTableCellRef.current = cells[0] ?? null;
     emitChange();
-    updateSelectedTableState(cell);
+    updateSelectedTableState(cells[0] ?? null);
   }
 
   function clearTableCellColor() {
-    const cell = getSelectedTableCell();
-    if (!cell) {
+    const cells = selectedTableCells();
+    if (!cells.length) {
       toast.error("Click inside a table cell first.");
       return;
     }
 
-    cell.removeAttribute("data-cell-color");
-    cell.style.backgroundColor = "";
+    cells.forEach((cell) => {
+      cell.removeAttribute("data-cell-color");
+      cell.style.backgroundColor = "";
+    });
+    selectedTableCellRef.current = cells[0] ?? null;
+    emitChange();
+    updateSelectedTableState(cells[0] ?? null);
+  }
+
+  function startColumnResize(index: number, event: ReactMouseEvent<HTMLButtonElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+    const table = selectedTableRef.current;
+    if (!table) return;
+    const colgroup = ensureTableColgroup(table);
+    const columns = Array.from(colgroup.querySelectorAll<HTMLTableColElement>(":scope > col"));
+    const leftColumn = columns[index];
+    const rightColumn = columns[index + 1];
+    if (!leftColumn || !rightColumn) return;
+
+    const rect = table.getBoundingClientRect();
+    tableResizeStateRef.current = {
+      table,
+      columnIndex: index,
+      startX: event.clientX,
+      tableWidth: rect.width || 1,
+      leftWidth: parseColumnWidth(leftColumn, 100 / columns.length),
+      rightWidth: parseColumnWidth(rightColumn, 100 / columns.length),
+    };
+  }
+
+  useEffect(() => {
+    function moveColumnResize(event: MouseEvent) {
+      const state = tableResizeStateRef.current;
+      if (!state) return;
+      const colgroup = ensureTableColgroup(state.table);
+      const columns = Array.from(colgroup.querySelectorAll<HTMLTableColElement>(":scope > col"));
+      const leftColumn = columns[state.columnIndex];
+      const rightColumn = columns[state.columnIndex + 1];
+      if (!leftColumn || !rightColumn) return;
+
+      const combinedWidth = state.leftWidth + state.rightWidth;
+      const delta = ((event.clientX - state.startX) / state.tableWidth) * 100;
+      const minWidth = Math.min(8, combinedWidth / 2);
+      const leftWidth = Math.max(minWidth, Math.min(combinedWidth - minWidth, state.leftWidth + delta));
+      setColumnWidth(leftColumn, leftWidth);
+      setColumnWidth(rightColumn, combinedWidth - leftWidth);
+      updateTableResizeHandles(state.table);
+    }
+
+    function stopColumnResize() {
+      const state = tableResizeStateRef.current;
+      if (!state) return;
+      tableResizeStateRef.current = null;
+      emitChange();
+      updateSelectedTableState(selectedTableCellRef.current);
+    }
+
+    window.addEventListener("mousemove", moveColumnResize);
+    window.addEventListener("mouseup", stopColumnResize);
+    return () => {
+      window.removeEventListener("mousemove", moveColumnResize);
+      window.removeEventListener("mouseup", stopColumnResize);
+    };
+  });
+
+  useEffect(() => {
+    function refreshResizeHandles() {
+      updateTableResizeHandles();
+    }
+
+    window.addEventListener("resize", refreshResizeHandles);
+    window.addEventListener("scroll", refreshResizeHandles, true);
+    return () => {
+      window.removeEventListener("resize", refreshResizeHandles);
+      window.removeEventListener("scroll", refreshResizeHandles, true);
+    };
+  });
+
+  function tableCellsForScope(scope: DropdownApplyScope) {
+    const context = tableEditContext();
+    if (!context) return [];
+    if (scope === "selection") return selectedTableCells();
+    if (scope === "row") return Array.from(context.row.cells);
+    if (scope === "column") {
+      return tableRows(context.table)
+        .map((row) => row.cells[context.cell.cellIndex] ?? null)
+        .filter((cell): cell is HTMLTableCellElement => Boolean(cell) && cell.tagName.toLowerCase() !== "th");
+    }
+    return [context.cell];
+  }
+
+  function applyColorToScope(scope: DropdownApplyScope) {
+    const color = normalizeTableCellColor(tableCellColorDraft);
+    const cells = tableCellsForScope(scope);
+    if (!cells.length) {
+      toast.error("Click inside a table cell first.");
+      return;
+    }
+    if (!color) {
+      toast.error("Choose a valid cell colour.");
+      return;
+    }
+    cells.forEach((cell) => {
+      cell.setAttribute("data-cell-color", color);
+      cell.style.backgroundColor = color;
+    });
+    emitChange();
+    updateSelectedTableState(cells[0] ?? null);
+  }
+
+  function clearColorForScope(scope: DropdownApplyScope) {
+    const cells = tableCellsForScope(scope);
+    if (!cells.length) {
+      toast.error("Click inside a table cell first.");
+      return;
+    }
+    cells.forEach((cell) => {
+      cell.removeAttribute("data-cell-color");
+      cell.style.backgroundColor = "";
+    });
+    emitChange();
+    updateSelectedTableState(cells[0] ?? null);
+  }
+
+  function setTableSeparator(scope: "row" | "column", enabled: boolean) {
+    const context = tableEditContext();
+    if (!context) {
+      toast.error("Click inside a table cell first.");
+      return;
+    }
+
+    const attribute =
+      scope === "row" ? "data-separator-after-row" : "data-separator-after-column";
+    const cells =
+      scope === "row"
+        ? Array.from(context.row.cells)
+        : tableRows(context.table)
+            .map((row) => row.cells[context.cell.cellIndex] ?? null)
+            .filter((cell): cell is HTMLTableCellElement => Boolean(cell));
+
+    cells.forEach((cell) => {
+      if (enabled) {
+        cell.setAttribute(attribute, "true");
+      } else {
+        cell.removeAttribute(attribute);
+      }
+    });
+    emitChange();
+    updateSelectedTableState(context.cell);
+  }
+
+  function dropdownOptionsFromCell(cell: HTMLTableCellElement | null) {
+    const options = (cell?.getAttribute("data-dropdown-options") ?? "")
+      .split("|")
+      .map((option) => option.trim())
+      .filter(Boolean);
+    return options.length ? options : ["Option 1", "Option 2", "Option 3"];
+  }
+
+  function openTableDropdownMenu(cell: HTMLTableCellElement) {
+    const options = dropdownOptionsFromCell(cell);
+    if (!cell.hasAttribute("data-dropdown-options") || !options.length) {
+      setTableDropdownMenu(null);
+      return;
+    }
+    const rect = cell.getBoundingClientRect();
+    tableDropdownCellRef.current = cell;
+    setTableDropdownMenu({
+      options,
+      activeValue: cell.getAttribute("data-dropdown-default") || cell.textContent?.trim() || options[0] || "",
+      left: Math.max(8, rect.left),
+      top: rect.bottom + 6,
+    });
+  }
+
+  function selectTableDropdownOption(option: string) {
+    const cell = tableDropdownCellRef.current;
+    if (!cell || !editorRef.current?.contains(cell)) {
+      tableDropdownCellRef.current = null;
+      setTableDropdownMenu(null);
+      return;
+    }
+    cell.setAttribute("data-dropdown-default", option);
+    cell.textContent = option;
     selectedTableCellRef.current = cell;
+    tableDropdownCellRef.current = null;
+    setTableDropdownMenu(null);
     emitChange();
     updateSelectedTableState(cell);
+  }
+
+  function normalizeDropdownOptionsDraft(value: string) {
+    return value
+      .split(/\r?\n/)
+      .map((option) => option.trim().replace(/\|/g, ""))
+      .filter(Boolean)
+      .slice(0, 20)
+      .map((option) => option.slice(0, 80));
+  }
+
+  function openDropdownOptionsDialog(scope: DropdownApplyScope) {
+    const context = tableEditContext();
+    if (!context) {
+      toast.error("Click inside a table cell first.");
+      return;
+    }
+    dropdownApplyScopeRef.current = scope;
+    const options = dropdownOptionsFromCell(context.cell);
+    const defaultValue = context.cell.getAttribute("data-dropdown-default") || options[0] || "";
+    setDropdownOptionsDraft(options.join("\n"));
+    setDropdownDefaultDraft(defaultValue);
+    setDropdownDialogOpen(true);
+  }
+
+  function saveDropdownOptions() {
+    const options = normalizeDropdownOptionsDraft(dropdownOptionsDraft);
+    if (!options.length) {
+      toast.error("Add at least one dropdown option.");
+      return;
+    }
+
+    const defaultValue = options.includes(dropdownDefaultDraft.trim())
+      ? dropdownDefaultDraft.trim()
+      : options[0] ?? "";
+    const cells = tableCellsForScope(dropdownApplyScopeRef.current);
+    if (!cells.length) {
+      toast.error("Click inside a table cell first.");
+      return;
+    }
+
+    cells.forEach((cell) => {
+      cell.setAttribute("data-dropdown-options", options.join("|"));
+      cell.setAttribute("data-dropdown-default", defaultValue);
+      cell.textContent = defaultValue;
+    });
+    setTableDropdownMenu(null);
+    emitChange();
+    updateSelectedTableState(cells[0] ?? null);
+    setDropdownDialogOpen(false);
+    toast.success("Dropdown options updated.");
+  }
+
+  function clearDropdownForScope(scope: DropdownApplyScope) {
+    const cells = tableCellsForScope(scope);
+    if (!cells.length) {
+      toast.error("Click inside a table cell first.");
+      return;
+    }
+    cells.forEach((cell) => {
+      cell.removeAttribute("data-dropdown-options");
+      cell.removeAttribute("data-dropdown-default");
+    });
+    setTableDropdownMenu(null);
+    emitChange();
+    updateSelectedTableState(cells[0] ?? null);
   }
 
   function normalizeLinkUrl(value: string) {
@@ -921,6 +1463,28 @@ export function RichTextEditor({
     setYoutubeDialogOpen(false);
   }
 
+  function alertIconForTone(tone: AlertTone) {
+    if (tone === "green") return "+";
+    if (tone === "yellow") return "!";
+    if (tone === "red") return "x";
+    return "i";
+  }
+
+  function insertAlertBanner() {
+    const title = alertTitle.trim() || "Info";
+    const description = alertDescription.trim() || "Add your alert details here.";
+    insertHtml(
+      `<div data-alert="true" data-alert-tone="${alertTone}">` +
+        `<div data-alert-icon="true">${escapeHtml(alertIconForTone(alertTone))}</div>` +
+        `<div data-alert-content="true">` +
+        `<strong>${escapeHtml(title)}</strong>` +
+        `<p>${escapeHtml(description).replace(/\r?\n/g, "<br>")}</p>` +
+        `</div>` +
+        `</div><p><br></p>`,
+    );
+    setAlertDialogOpen(false);
+  }
+
   function insertCodeBlock() {
     const code = codeText.trimEnd();
     if (!code.trim()) {
@@ -1012,7 +1576,7 @@ export function RichTextEditor({
 
   function insertTable() {
     insertHtml(
-      `<table><thead><tr><th>Heading</th><th>Heading</th><th>Heading</th></tr></thead>` +
+      `<table><colgroup><col data-width="33.33"><col data-width="33.33"><col data-width="33.34"></colgroup><thead><tr><th>Heading</th><th>Heading</th><th>Heading</th></tr></thead>` +
         `<tbody><tr><td>Cell</td><td>Cell</td><td>Cell</td></tr><tr><td>Cell</td><td>Cell</td><td>Cell</td></tr></tbody></table>`,
     );
   }
@@ -1431,6 +1995,19 @@ export function RichTextEditor({
             event.preventDefault();
             saveCurrentSelection();
           }}
+          onClick={() => setAlertDialogOpen(true)}
+        >
+          <AlertTriangleIcon />
+          Alert
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onMouseDown={(event) => {
+            event.preventDefault();
+            saveCurrentSelection();
+          }}
           onClick={() => setCodeDialogOpen(true)}
         >
           <Code2Icon />
@@ -1517,6 +2094,7 @@ export function RichTextEditor({
         <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/30 px-3 py-2 text-xs">
           <span className="font-medium text-muted-foreground">
             Editing table: {tableState.rows} rows x {tableState.columns} columns
+            {tableState.selectedCells > 1 ? `, ${tableState.selectedCells} cells selected` : ""}
           </span>
           <label className="flex items-center gap-2 text-muted-foreground">
             Cell colour
@@ -1573,64 +2151,197 @@ export function RichTextEditor({
         <p className="text-xs text-muted-foreground">Uploading pasted image to EdgeStore...</p>
       ) : null}
 
-      <div
-        ref={editorRef}
-        className={cn(
-          richTextClassName,
-          "max-h-[34rem] overflow-y-auto px-3 py-2 text-sm leading-relaxed outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
-          minHeightClassName,
-        )}
-        contentEditable
-        role="textbox"
-        aria-multiline="true"
-        suppressContentEditableWarning
-        onInput={() => {
-          emitChange();
-          updateWikiLinkMenu();
-        }}
-        onBlur={() => {
-          emitChange();
-          window.setTimeout(() => setWikiLinkMenu(null), 120);
-        }}
-        onFocus={updateActiveFormats}
-        onKeyUp={() => {
-          saveCurrentSelection();
-          updateWikiLinkMenu();
-        }}
-        onKeyDown={handleKeyDown}
-        onClick={(event) => {
-          selectedImageRef.current =
-            event.target instanceof HTMLImageElement ? event.target : null;
-          const target = event.target;
-          if (target instanceof HTMLElement) {
-            const trigger = target.closest<HTMLDivElement>("div[data-tab-trigger='true']");
-            const triggerBlock = trigger?.closest<HTMLDivElement>("div[data-tabs='true']");
-            if (trigger && triggerBlock && editorRef.current?.contains(triggerBlock)) {
-              event.preventDefault();
-              setActiveTab(triggerBlock, tabIndexFromElement(trigger), true);
-              emitChange();
-              updateWikiLinkMenu();
-              return;
-            }
+      <ContextMenu>
+        <ContextMenuTrigger
+          render={
+            <div
+              ref={editorRef}
+              className={cn(
+                richTextClassName,
+                "max-h-[34rem] overflow-y-auto px-3 py-2 text-sm leading-relaxed outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 [&_[data-editor-selected=true]]:outline [&_[data-editor-selected=true]]:outline-2 [&_[data-editor-selected=true]]:outline-secondary",
+                minHeightClassName,
+              )}
+              contentEditable
+              role="textbox"
+              aria-multiline="true"
+              suppressContentEditableWarning
+              onInput={() => {
+                emitChange();
+                updateWikiLinkMenu();
+              }}
+              onBlur={() => {
+                emitChange();
+                window.setTimeout(() => setWikiLinkMenu(null), 120);
+              }}
+              onFocus={updateActiveFormats}
+              onKeyUp={() => {
+                saveCurrentSelection();
+                updateWikiLinkMenu();
+              }}
+              onKeyDown={handleKeyDown}
+              onContextMenu={(event) => {
+                const target = event.target;
+                if (!(target instanceof HTMLElement)) return;
+                const tableCell = target.closest<HTMLTableCellElement>("td, th");
+                if (tableCell && editorRef.current?.contains(tableCell)) {
+                  selectTableCell(tableCell, event.shiftKey);
+                }
+              }}
+              onClick={(event) => {
+                selectedImageRef.current =
+                  event.target instanceof HTMLImageElement ? event.target : null;
+                const target = event.target;
+                if (target instanceof HTMLElement) {
+                  const trigger = target.closest<HTMLDivElement>("div[data-tab-trigger='true']");
+                  const triggerBlock = trigger?.closest<HTMLDivElement>("div[data-tabs='true']");
+                  if (trigger && triggerBlock && editorRef.current?.contains(triggerBlock)) {
+                    event.preventDefault();
+                    setActiveTab(triggerBlock, tabIndexFromElement(trigger));
+                    emitChange();
+                    updateWikiLinkMenu();
+                    return;
+                  }
 
-            const tabsBlock = target.closest<HTMLDivElement>("div[data-tabs='true']");
-            updateSelectedTabsState(tabsBlock && editorRef.current?.contains(tabsBlock) ? tabsBlock : null);
-            const tableCell = target.closest<HTMLTableCellElement>("td, th");
-            updateSelectedTableState(
-              tableCell && editorRef.current?.contains(tableCell) ? tableCell : null,
-            );
-          } else {
-            updateSelectedTabsState(null);
-            updateSelectedTableState(null);
+                  const tabsBlock = target.closest<HTMLDivElement>("div[data-tabs='true']");
+                  updateSelectedTabsState(tabsBlock && editorRef.current?.contains(tabsBlock) ? tabsBlock : null);
+                  const tableCell = target.closest<HTMLTableCellElement>("td, th");
+                  if (tableCell && editorRef.current?.contains(tableCell)) {
+                    selectTableCell(tableCell, event.shiftKey);
+                    if (!event.shiftKey && tableCell.hasAttribute("data-dropdown-options")) {
+                      event.preventDefault();
+                      openTableDropdownMenu(tableCell);
+                      return;
+                    }
+                    setTableDropdownMenu(null);
+                  } else {
+                    setTableDropdownMenu(null);
+                    updateSelectedTableState(null);
+                  }
+                } else {
+                  setTableDropdownMenu(null);
+                  updateSelectedTabsState(null);
+                  updateSelectedTableState(null);
+                }
+                updateWikiLinkMenu();
+              }}
+              onMouseUp={() => {
+                saveCurrentSelection();
+                updateSelectedTableState();
+              }}
+              onPaste={handlePaste}
+            />
           }
-          updateWikiLinkMenu();
-        }}
-        onMouseUp={() => {
-          saveCurrentSelection();
-          updateSelectedTableState();
-        }}
-        onPaste={handlePaste}
-      />
+        />
+        <ContextMenuContent className="w-56">
+          <ContextMenuGroup>
+            <ContextMenuLabel>Table actions</ContextMenuLabel>
+            <ContextMenuItem onClick={addTableRow}>Add row</ContextMenuItem>
+            <ContextMenuItem disabled={Boolean(tableState && tableState.rows <= 1)} onClick={removeTableRow}>
+              Remove row
+            </ContextMenuItem>
+            <ContextMenuItem onClick={addTableColumn}>Add column</ContextMenuItem>
+            <ContextMenuItem disabled={Boolean(tableState && tableState.columns <= 1)} onClick={removeTableColumn}>
+              Remove column
+            </ContextMenuItem>
+          </ContextMenuGroup>
+          <ContextMenuSeparator />
+          <ContextMenuSub>
+            <ContextMenuSubTrigger>Apply colour</ContextMenuSubTrigger>
+            <ContextMenuSubContent>
+              <ContextMenuItem onClick={() => applyColorToScope("cell")}>Cell</ContextMenuItem>
+              <ContextMenuItem onClick={() => applyColorToScope("selection")}>Selection</ContextMenuItem>
+              <ContextMenuItem onClick={() => applyColorToScope("row")}>Row</ContextMenuItem>
+              <ContextMenuItem onClick={() => applyColorToScope("column")}>Column</ContextMenuItem>
+            </ContextMenuSubContent>
+          </ContextMenuSub>
+          <ContextMenuSub>
+            <ContextMenuSubTrigger>Clear colour</ContextMenuSubTrigger>
+            <ContextMenuSubContent>
+              <ContextMenuItem onClick={() => clearColorForScope("cell")}>Cell</ContextMenuItem>
+              <ContextMenuItem onClick={() => clearColorForScope("selection")}>Selection</ContextMenuItem>
+              <ContextMenuItem onClick={() => clearColorForScope("row")}>Row</ContextMenuItem>
+              <ContextMenuItem onClick={() => clearColorForScope("column")}>Column</ContextMenuItem>
+            </ContextMenuSubContent>
+          </ContextMenuSub>
+          <ContextMenuSub>
+            <ContextMenuSubTrigger>Separator</ContextMenuSubTrigger>
+            <ContextMenuSubContent>
+              <ContextMenuItem onClick={() => setTableSeparator("row", true)}>
+                Add after row
+              </ContextMenuItem>
+              <ContextMenuItem onClick={() => setTableSeparator("row", false)}>
+                Clear row separator
+              </ContextMenuItem>
+              <ContextMenuItem onClick={() => setTableSeparator("column", true)}>
+                Add after column
+              </ContextMenuItem>
+              <ContextMenuItem onClick={() => setTableSeparator("column", false)}>
+                Clear column separator
+              </ContextMenuItem>
+            </ContextMenuSubContent>
+          </ContextMenuSub>
+          <ContextMenuSeparator />
+          <ContextMenuSub>
+            <ContextMenuSubTrigger>Dropdown options</ContextMenuSubTrigger>
+            <ContextMenuSubContent>
+              <ContextMenuItem onClick={() => openDropdownOptionsDialog("cell")}>Edit cell</ContextMenuItem>
+              <ContextMenuItem onClick={() => openDropdownOptionsDialog("selection")}>Edit selection</ContextMenuItem>
+              <ContextMenuItem onClick={() => openDropdownOptionsDialog("row")}>Edit row</ContextMenuItem>
+              <ContextMenuItem onClick={() => openDropdownOptionsDialog("column")}>Edit column</ContextMenuItem>
+            </ContextMenuSubContent>
+          </ContextMenuSub>
+          <ContextMenuSub>
+            <ContextMenuSubTrigger>Clear dropdown</ContextMenuSubTrigger>
+            <ContextMenuSubContent>
+              <ContextMenuItem onClick={() => clearDropdownForScope("cell")}>Cell</ContextMenuItem>
+              <ContextMenuItem onClick={() => clearDropdownForScope("selection")}>Selection</ContextMenuItem>
+              <ContextMenuItem onClick={() => clearDropdownForScope("row")}>Row</ContextMenuItem>
+              <ContextMenuItem onClick={() => clearDropdownForScope("column")}>Column</ContextMenuItem>
+            </ContextMenuSubContent>
+          </ContextMenuSub>
+        </ContextMenuContent>
+      </ContextMenu>
+
+      {tableResizeHandles.map((handle) => (
+        <button
+          key={handle.index}
+          type="button"
+          aria-label={`Resize column ${handle.index + 1}`}
+          className="fixed z-50 w-2 -translate-x-1 cursor-col-resize rounded-full bg-secondary/70 opacity-70 hover:opacity-100"
+          style={{ left: handle.left, top: handle.top, height: handle.height }}
+          onMouseDown={(event) => startColumnResize(handle.index, event)}
+        />
+      ))}
+
+      {tableDropdownMenu ? (
+        <div
+          className="fixed z-50 min-w-40 overflow-hidden rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10"
+          style={{ left: tableDropdownMenu.left, top: tableDropdownMenu.top }}
+          role="listbox"
+        >
+          {tableDropdownMenu.options.map((option) => {
+            const active = tableDropdownMenu.activeValue === option;
+            return (
+              <button
+                key={option}
+                type="button"
+                className={cn(
+                  "flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm outline-none transition-colors hover:bg-accent hover:text-accent-foreground",
+                  active && "bg-accent text-accent-foreground",
+                )}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  selectTableDropdownOption(option);
+                }}
+                role="option"
+                aria-selected={active}
+              >
+                {option}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
 
       {wikiLinkMenu && filteredWikiLinkOptions.length ? (
         <div
@@ -1770,6 +2481,56 @@ export function RichTextEditor({
         </DialogContent>
       </Dialog>
 
+      <Dialog open={alertDialogOpen} onOpenChange={setAlertDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Insert alert banner</DialogTitle>
+            <DialogDescription>
+              Add a square banner with an icon, title, and description.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3 sm:grid-cols-4">
+            {(["blue", "green", "yellow", "red"] as const).map((tone) => (
+              <Button
+                key={tone}
+                type="button"
+                variant={alertTone === tone ? "secondary" : "outline"}
+                onClick={() => setAlertTone(tone)}
+                className="capitalize"
+              >
+                {alertIconForTone(tone)} {tone}
+              </Button>
+            ))}
+          </div>
+          <div className="space-y-2">
+            <label className="text-sm font-medium" htmlFor="rich-text-alert-title">
+              Title
+            </label>
+            <Input
+              id="rich-text-alert-title"
+              value={alertTitle}
+              onChange={(event) => setAlertTitle(event.target.value)}
+              placeholder="Info"
+            />
+          </div>
+          <div className="space-y-2">
+            <label className="text-sm font-medium" htmlFor="rich-text-alert-description">
+              Description
+            </label>
+            <Textarea
+              id="rich-text-alert-description"
+              value={alertDescription}
+              onChange={(event) => setAlertDescription(event.target.value)}
+              className="min-h-28"
+              placeholder="Add your alert details here."
+            />
+          </div>
+          <Button type="button" onClick={insertAlertBanner}>
+            Insert alert
+          </Button>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={codeDialogOpen} onOpenChange={setCodeDialogOpen}>
         <DialogContent>
           <DialogHeader>
@@ -1833,6 +2594,43 @@ export function RichTextEditor({
           />
           <Button type="button" onClick={saveTabName}>
             Save tab name
+          </Button>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={dropdownDialogOpen} onOpenChange={setDropdownDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit table dropdown</DialogTitle>
+            <DialogDescription>
+              Add one option per line. The selected default is saved as plain text for viewers.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <label className="text-sm font-medium" htmlFor="rich-text-dropdown-options">
+              Options
+            </label>
+            <Textarea
+              id="rich-text-dropdown-options"
+              value={dropdownOptionsDraft}
+              onChange={(event) => setDropdownOptionsDraft(event.target.value)}
+              className="min-h-32"
+              placeholder={"Option 1\nOption 2\nOption 3"}
+            />
+          </div>
+          <div className="space-y-2">
+            <label className="text-sm font-medium" htmlFor="rich-text-dropdown-default">
+              Default value
+            </label>
+            <Input
+              id="rich-text-dropdown-default"
+              value={dropdownDefaultDraft}
+              onChange={(event) => setDropdownDefaultDraft(event.target.value)}
+              placeholder="Option 1"
+            />
+          </div>
+          <Button type="button" onClick={saveDropdownOptions}>
+            Save dropdown
           </Button>
         </DialogContent>
       </Dialog>
