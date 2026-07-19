@@ -64,7 +64,11 @@ export function KitCard({ kit, canEdit, onEdit, onDelete }: KitCardProps) {
         <InfoBlock label="Available To" value={kit.availableTo} />
         <InfoBlock label="Purpose of Role" value={kit.description} />
         <InfoBlock label="Certifications / Restrictions" value={kit.cerReq} />
-        <KitVariantTabs variants={kit.variants} />
+        <KitVariantTabs
+          variants={kit.variants}
+          universalNotes={kit.universalNotes}
+          universalNoteRows={kit.universalNoteRows}
+        />
       </CardContent>
     </Card>
   );

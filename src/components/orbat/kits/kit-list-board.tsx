@@ -30,11 +30,29 @@ type KitListBoardProps = {
   initialKits: MosKit[];
 };
 
+type EquipmentForm = {
+  key: string;
+  id?: string;
+  slot: string;
+  allowedItems: string;
+  notes: string;
+};
+
+type UniversalNoteForm = {
+  key: string;
+  id?: string;
+  subtype: string;
+  allowedItems: string;
+  notes: string;
+};
+
 type VariantForm = {
   key: string;
   id?: string;
   displayName: string;
   aceCopy: string;
+  notes: string;
+  equipment: EquipmentForm[];
 };
 
 type KitForm = {
@@ -43,6 +61,8 @@ type KitForm = {
   description: string;
   availableTo: string;
   cerReq: string;
+  universalNotes: string;
+  universalNoteRows: UniversalNoteForm[];
   variants: VariantForm[];
 };
 
@@ -53,6 +73,8 @@ const EMPTY_FORM: KitForm = {
   description: "",
   availableTo: "",
   cerReq: "",
+  universalNotes: "",
+  universalNoteRows: [],
   variants: [],
 };
 
@@ -65,6 +87,26 @@ function newVariant(): VariantForm {
     key: newKey(),
     displayName: "Standard",
     aceCopy: "",
+    notes: "",
+    equipment: [],
+  };
+}
+
+function newEquipmentRow(slot = ""): EquipmentForm {
+  return {
+    key: newKey(),
+    slot,
+    allowedItems: "",
+    notes: "",
+  };
+}
+
+function newUniversalNoteRow(): UniversalNoteForm {
+  return {
+    key: newKey(),
+    subtype: "",
+    allowedItems: "",
+    notes: "",
   };
 }
 
@@ -82,6 +124,14 @@ function kitToForm(kit?: MosKit): KitForm {
     description: kit.description,
     availableTo: kit.availableTo,
     cerReq: kit.cerReq,
+    universalNotes: kit.universalNotes,
+    universalNoteRows: kit.universalNoteRows.map((row) => ({
+      key: row.id,
+      id: row.id,
+      subtype: row.subtype,
+      allowedItems: row.allowedItems,
+      notes: row.notes,
+    })),
     variants:
       kit.variants.length > 0
         ? kit.variants.map((variant) => ({
@@ -89,6 +139,14 @@ function kitToForm(kit?: MosKit): KitForm {
             id: variant.id,
             displayName: variant.displayName,
             aceCopy: variant.aceCopy,
+            notes: variant.notes,
+            equipment: variant.equipment.map((item) => ({
+              key: item.id,
+              id: item.id,
+              slot: item.slot,
+              allowedItems: item.allowedItems,
+              notes: item.notes,
+            })),
           }))
         : [newVariant()],
   };
@@ -101,10 +159,24 @@ function formToPayload(form: KitForm) {
     description: form.description,
     availableTo: form.availableTo,
     cerReq: form.cerReq,
+    universalNotes: form.universalNotes,
+    universalNoteRows: form.universalNoteRows.map((row) => ({
+      id: row.id,
+      subtype: row.subtype,
+      allowedItems: row.allowedItems,
+      notes: row.notes,
+    })),
     variants: form.variants.map((variant) => ({
       id: variant.id,
       displayName: variant.displayName,
       aceCopy: variant.aceCopy,
+      notes: variant.notes,
+      equipment: variant.equipment.map((item) => ({
+        id: item.id,
+        slot: item.slot,
+        allowedItems: item.allowedItems,
+        notes: item.notes,
+      })),
     })),
   };
 }
@@ -175,6 +247,103 @@ export function KitListBoard({ initialKits }: KitListBoardProps) {
     });
   }
 
+  function updateUniversalNote(index: number, patch: Partial<UniversalNoteForm>) {
+    setForm((current) => ({
+      ...current,
+      universalNoteRows: current.universalNoteRows.map((row, rowIndex) =>
+        rowIndex === index ? { ...row, ...patch } : row,
+      ),
+    }));
+  }
+
+  function addUniversalNoteRow() {
+    setForm((current) => ({
+      ...current,
+      universalNoteRows: [...current.universalNoteRows, newUniversalNoteRow()],
+    }));
+  }
+
+  function moveUniversalNoteRow(index: number, direction: -1 | 1) {
+    setForm((current) => {
+      const target = index + direction;
+      if (target < 0 || target >= current.universalNoteRows.length) return current;
+      const universalNoteRows = [...current.universalNoteRows];
+      const [moved] = universalNoteRows.splice(index, 1);
+      universalNoteRows.splice(target, 0, moved);
+      return { ...current, universalNoteRows };
+    });
+  }
+
+  function removeUniversalNoteRow(index: number) {
+    setForm((current) => ({
+      ...current,
+      universalNoteRows: current.universalNoteRows.filter(
+        (_, rowIndex) => rowIndex !== index,
+      ),
+    }));
+  }
+
+  function updateEquipment(
+    variantIndex: number,
+    itemIndex: number,
+    patch: Partial<EquipmentForm>,
+  ) {
+    setForm((current) => ({
+      ...current,
+      variants: current.variants.map((variant, currentVariantIndex) => {
+        if (currentVariantIndex !== variantIndex) return variant;
+        return {
+          ...variant,
+          equipment: variant.equipment.map((item, currentItemIndex) =>
+            currentItemIndex === itemIndex ? { ...item, ...patch } : item,
+          ),
+        };
+      }),
+    }));
+  }
+
+  function addEquipmentRow(variantIndex: number) {
+    setForm((current) => ({
+      ...current,
+      variants: current.variants.map((variant, currentVariantIndex) =>
+        currentVariantIndex === variantIndex
+          ? { ...variant, equipment: [...variant.equipment, newEquipmentRow()] }
+          : variant,
+      ),
+    }));
+  }
+
+  function moveEquipmentRow(variantIndex: number, itemIndex: number, direction: -1 | 1) {
+    setForm((current) => ({
+      ...current,
+      variants: current.variants.map((variant, currentVariantIndex) => {
+        if (currentVariantIndex !== variantIndex) return variant;
+        const target = itemIndex + direction;
+        if (target < 0 || target >= variant.equipment.length) return variant;
+        const equipment = [...variant.equipment];
+        const [moved] = equipment.splice(itemIndex, 1);
+        equipment.splice(target, 0, moved);
+        return { ...variant, equipment };
+      }),
+    }));
+  }
+
+  function removeEquipmentRow(variantIndex: number, itemIndex: number) {
+    setForm((current) => ({
+      ...current,
+      variants: current.variants.map((variant, currentVariantIndex) =>
+        currentVariantIndex === variantIndex
+          ? {
+              ...variant,
+              equipment: variant.equipment.filter(
+                (_, currentItemIndex) => currentItemIndex !== itemIndex,
+              ),
+            }
+          : variant,
+      ),
+    }));
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
@@ -240,7 +409,7 @@ export function KitListBoard({ initialKits }: KitListBoardProps) {
       ) : null}
 
       {sortedKits.length > 0 ? (
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
           {sortedKits.map((kit) => (
             <KitCard
               key={kit.id}
@@ -318,6 +487,123 @@ export function KitListBoard({ initialKits }: KitListBoardProps) {
                 placeholder="Required training, restrictions, or notes..."
                 rows={2}
               />
+            </div>
+
+            <div className="space-y-3 rounded-lg border border-border/70 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-sm font-medium">Universal Notes</div>
+                  <div className="text-xs text-muted-foreground">
+                    Shared rows shown for every weapon variant.
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={addUniversalNoteRow}
+                >
+                  <PlusIcon />
+                  Add Note
+                </Button>
+              </div>
+              {form.universalNoteRows.length > 0 ? (
+                <div className="grid gap-3">
+                  {form.universalNoteRows.map((row, rowIndex) => (
+                    <div
+                      key={row.key}
+                      className="grid gap-3 rounded-lg border border-border/70 p-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                          Universal Note {rowIndex + 1}
+                        </div>
+                        <div className="flex gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            onClick={() => moveUniversalNoteRow(rowIndex, -1)}
+                            disabled={rowIndex === 0}
+                            aria-label="Move universal note up"
+                          >
+                            <ArrowUpIcon />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            onClick={() => moveUniversalNoteRow(rowIndex, 1)}
+                            disabled={rowIndex === form.universalNoteRows.length - 1}
+                            aria-label="Move universal note down"
+                          >
+                            <ArrowDownIcon />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            onClick={() => removeUniversalNoteRow(rowIndex)}
+                            aria-label="Remove universal note"
+                          >
+                            <Trash2Icon />
+                          </Button>
+                        </div>
+                      </div>
+                      <div className="grid gap-3 sm:grid-cols-3">
+                        <div className="space-y-2">
+                          <Label htmlFor={`universal-note-${row.key}-subtype`}>
+                            Subtype
+                          </Label>
+                          <Input
+                            id={`universal-note-${row.key}-subtype`}
+                            value={row.subtype}
+                            onChange={(event) =>
+                              updateUniversalNote(rowIndex, {
+                                subtype: event.target.value,
+                              })
+                            }
+                            placeholder="Sidearm"
+                          />
+                        </div>
+                        <div className="space-y-2 sm:col-span-2">
+                          <Label htmlFor={`universal-note-${row.key}-allowed`}>
+                            What&apos;s allowed
+                          </Label>
+                          <Textarea
+                            id={`universal-note-${row.key}-allowed`}
+                            value={row.allowedItems}
+                            onChange={(event) =>
+                              updateUniversalNote(rowIndex, {
+                                allowedItems: event.target.value,
+                              })
+                            }
+                            placeholder="M6C, M6C/S"
+                            rows={2}
+                          />
+                        </div>
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor={`universal-note-${row.key}-notes`}>Notes</Label>
+                        <Textarea
+                          id={`universal-note-${row.key}-notes`}
+                          value={row.notes}
+                          onChange={(event) =>
+                            updateUniversalNote(rowIndex, { notes: event.target.value })
+                          }
+                          placeholder="Shared notes or restrictions..."
+                          rows={2}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-lg border border-dashed border-border p-3 text-sm text-muted-foreground">
+                  No universal note rows yet. Add shared subtype, allowed item, and
+                  note rows that apply to every weapon variant.
+                </div>
+              )}
             </div>
 
             <div className="space-y-3">
@@ -398,6 +684,120 @@ export function KitListBoard({ initialKits }: KitListBoardProps) {
                       rows={4}
                       required
                     />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor={`variant-${variant.key}-notes`}>Variant Notes</Label>
+                    <Textarea
+                      id={`variant-${variant.key}-notes`}
+                      value={variant.notes}
+                      onChange={(event) =>
+                        updateVariant(index, { notes: event.target.value })
+                      }
+                      placeholder="Notes specific to this weapon variant..."
+                      rows={3}
+                    />
+                  </div>
+                  <div className="space-y-3 rounded-lg border border-border/70 p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-sm font-medium">Equipment Table</div>
+                        <div className="text-xs text-muted-foreground">
+                          Rows shown in this weapon variant&apos;s compact table.
+                        </div>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => addEquipmentRow(index)}
+                      >
+                        <PlusIcon />
+                        Add Row
+                      </Button>
+                    </div>
+                    {variant.equipment.length > 0 ? (
+                      <div className="grid gap-3">
+                        {variant.equipment.map((item, itemIndex) => (
+                          <div
+                            key={item.key}
+                            className="grid gap-3 rounded-lg border border-border/70 p-3"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                                Row {itemIndex + 1}
+                              </div>
+                              <div className="flex gap-1">
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  onClick={() => moveEquipmentRow(index, itemIndex, -1)}
+                                  disabled={itemIndex === 0}
+                                  aria-label="Move equipment row up"
+                                >
+                                  <ArrowUpIcon />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  onClick={() => moveEquipmentRow(index, itemIndex, 1)}
+                                  disabled={itemIndex === variant.equipment.length - 1}
+                                  aria-label="Move equipment row down"
+                                >
+                                  <ArrowDownIcon />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  onClick={() => removeEquipmentRow(index, itemIndex)}
+                                  aria-label="Remove equipment row"
+                                >
+                                  <Trash2Icon />
+                                </Button>
+                              </div>
+                            </div>
+                            <div className="grid gap-3 sm:grid-cols-3">
+                              <div className="space-y-2">
+                                <Label htmlFor={`equipment-${item.key}-slot`}>Slot</Label>
+                                <Input
+                                  id={`equipment-${item.key}-slot`}
+                                  value={item.slot}
+                                  onChange={(event) =>
+                                    updateEquipment(index, itemIndex, {
+                                      slot: event.target.value,
+                                    })
+                                  }
+                                  placeholder="Helmet"
+                                />
+                              </div>
+                              <div className="space-y-2 sm:col-span-2">
+                                <Label htmlFor={`equipment-${item.key}-allowed`}>
+                                  Allowed item(s)
+                                </Label>
+                                <Textarea
+                                  id={`equipment-${item.key}-allowed`}
+                                  value={item.allowedItems}
+                                  onChange={(event) =>
+                                    updateEquipment(index, itemIndex, {
+                                      allowedItems: event.target.value,
+                                    })
+                                  }
+                                  placeholder="CH252D Helmet Basic"
+                                  rows={2}
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="rounded-lg border border-dashed border-border p-3 text-sm text-muted-foreground">
+                        No equipment rows yet. Add rows for helmet, vest, primary weapon,
+                        radio, GPS, or any other kit slots you want to show.
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}

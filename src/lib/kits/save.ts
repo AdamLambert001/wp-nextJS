@@ -18,12 +18,30 @@ export async function createKit(raw: unknown): Promise<MosKit> {
       description: input.description,
       availableTo: input.availableTo,
       cerReq: input.cerReq,
+      universalNotes: input.universalNotes,
       sortOrder,
+      universalNoteRows: {
+        create: input.universalNoteRows.map((row, index) => ({
+          subtype: row.subtype,
+          allowedItems: row.allowedItems,
+          notes: row.notes,
+          sortOrder: index,
+        })),
+      },
       variants: {
         create: input.variants.map((variant, index) => ({
           displayName: variant.displayName,
           aceCopy: variant.aceCopy,
+          notes: variant.notes,
           sortOrder: index,
+          items: {
+            create: variant.equipment.map((item, itemIndex) => ({
+              slot: item.slot,
+              allowedItems: item.allowedItems,
+              notes: item.notes,
+              sortOrder: itemIndex,
+            })),
+          },
         })),
       },
     },
@@ -47,18 +65,44 @@ export async function updateKit(raw: unknown): Promise<MosKit> {
           description: input.description,
           availableTo: input.availableTo,
           cerReq: input.cerReq,
+          universalNotes: input.universalNotes,
         },
       });
 
+      await tx.mosKitUniversalNote.deleteMany({ where: { kitId: input.id } });
+      if (input.universalNoteRows.length > 0) {
+        await tx.mosKitUniversalNote.createMany({
+          data: input.universalNoteRows.map((row, index) => ({
+            kitId: input.id!,
+            subtype: row.subtype,
+            allowedItems: row.allowedItems,
+            notes: row.notes,
+            sortOrder: index,
+          })),
+        });
+      }
+
       await tx.mosKitVariant.deleteMany({ where: { kitId: input.id } });
-      await tx.mosKitVariant.createMany({
-        data: input.variants.map((variant, index) => ({
-          kitId: input.id!,
-          displayName: variant.displayName,
-          aceCopy: variant.aceCopy,
-          sortOrder: index,
-        })),
-      });
+      for (let index = 0; index < input.variants.length; index += 1) {
+        const variant = input.variants[index];
+        await tx.mosKitVariant.create({
+          data: {
+            kitId: input.id!,
+            displayName: variant.displayName,
+            aceCopy: variant.aceCopy,
+            notes: variant.notes,
+            sortOrder: index,
+            items: {
+              create: variant.equipment.map((item, itemIndex) => ({
+                slot: item.slot,
+                allowedItems: item.allowedItems,
+                notes: item.notes,
+                sortOrder: itemIndex,
+              })),
+            },
+          },
+        });
+      }
     },
     { timeout: 15000 },
   );

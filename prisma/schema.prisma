@@ -246,26 +246,56 @@ model MosKit {
   description String          @default("")
   availableTo String          @default("") @map("available_to")
   cerReq      String          @default("") @map("cer_req")
+  universalNotes String       @default("") @map("universal_notes")
   sortOrder   Int             @default(0) @map("sort_order")
   createdAt   DateTime        @default(now()) @map("created_at")
   updatedAt   DateTime        @updatedAt @map("updated_at")
   variants    MosKitVariant[]
+  universalNoteRows MosKitUniversalNote[]
 
   @@map("mos_kits")
 }
 
+model MosKitUniversalNote {
+  id           String @id @default(cuid())
+  kitId        String @map("kit_id")
+  subtype      String
+  allowedItems String @default("") @map("allowed_items")
+  notes        String @default("")
+  sortOrder    Int    @default(0) @map("sort_order")
+  kit          MosKit @relation(fields: [kitId], references: [id], onDelete: Cascade)
+
+  @@index([kitId])
+  @@map("mos_kit_universal_notes")
+}
+
 model MosKitVariant {
-  id          String   @id @default(cuid())
-  kitId       String   @map("kit_id")
-  displayName String   @map("display_name")
-  aceCopy     String   @default("") @map("ace_copy")
-  sortOrder   Int      @default(0) @map("sort_order")
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
-  kit         MosKit   @relation(fields: [kitId], references: [id], onDelete: Cascade)
+  id          String                   @id @default(cuid())
+  kitId       String                   @map("kit_id")
+  displayName String                   @map("display_name")
+  aceCopy     String                   @default("") @map("ace_copy")
+  notes       String                   @default("")
+  sortOrder   Int                      @default(0) @map("sort_order")
+  createdAt   DateTime                 @default(now()) @map("created_at")
+  updatedAt   DateTime                 @updatedAt @map("updated_at")
+  kit         MosKit                   @relation(fields: [kitId], references: [id], onDelete: Cascade)
+  items       MosKitVariantEquipment[]
 
   @@index([kitId])
   @@map("mos_kit_variants")
+}
+
+model MosKitVariantEquipment {
+  id           String        @id @default(cuid())
+  variantId    String        @map("variant_id")
+  slot         String
+  allowedItems String        @default("") @map("allowed_items")
+  notes        String        @default("")
+  sortOrder    Int           @default(0) @map("sort_order")
+  variant      MosKitVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@index([variantId])
+  @@map("mos_kit_variant_equipment")
 }
 
 model DetachmentTag {
