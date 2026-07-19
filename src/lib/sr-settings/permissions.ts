@@ -18,6 +18,10 @@ export function canEditSrBoards(flags: DiscordPermissionFlags): boolean {
   return isPanelAdmin(flags) || isOrbatAdmin(flags);
 }
 
+export function canEditMosKits(flags: DiscordPermissionFlags): boolean {
+  return canEditSrBoards(flags);
+}
+
 export function canEditLore(flags: DiscordPermissionFlags): boolean {
   return effectiveSrAdmin(flags) || flags.srZeus;
 }
@@ -65,6 +69,7 @@ export function getSrCapabilities(
   const canEditRankBoard = canEditSrConfigurationBoards;
   const canEditRadiosBoard = canEditSrConfigurationBoards;
   const canEditAdminDepartments = canEditSrConfigurationBoards;
+  const canEditMosKitBoard = canEditMosKits(flags);
   const canEditUnitLore = canEditLore(flags);
   const canEdit =
     canEditOrbatStructure ||
@@ -72,6 +77,7 @@ export function getSrCapabilities(
     canEditRankBoard ||
     canEditRadiosBoard ||
     canEditAdminDepartments ||
+    canEditMosKitBoard ||
     canEditUnitLore ||
     tr ||
     rec;
@@ -89,6 +95,7 @@ export function getSrCapabilities(
     canEditRankBoard,
     canEditRadiosBoard,
     canEditAdminDepartments,
+    canEditMosKits: canEditMosKitBoard,
     canEditLore: canEditUnitLore,
     canOpenSrStudio: studio,
     canEdit,

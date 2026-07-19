@@ -240,6 +240,34 @@ model OrbatPosition {
   @@map("orbat_positions")
 }
 
+model MosKit {
+  id          String          @id @default(cuid())
+  displayName String          @map("display_name")
+  description String          @default("")
+  availableTo String          @default("") @map("available_to")
+  cerReq      String          @default("") @map("cer_req")
+  sortOrder   Int             @default(0) @map("sort_order")
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+  variants    MosKitVariant[]
+
+  @@map("mos_kits")
+}
+
+model MosKitVariant {
+  id          String   @id @default(cuid())
+  kitId       String   @map("kit_id")
+  displayName String   @map("display_name")
+  aceCopy     String   @default("") @map("ace_copy")
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  kit         MosKit   @relation(fields: [kitId], references: [id], onDelete: Cascade)
+
+  @@index([kitId])
+  @@map("mos_kit_variants")
+}
+
 model DetachmentTag {
   id    String @id @default(cuid())
   title String @unique

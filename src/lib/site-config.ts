@@ -29,6 +29,11 @@ export const headerNav: readonly NavItem[] = [
         description: "Short-range and long-range radio net reference.",
       },
       {
+        label: "MOS Kit List",
+        href: "/kit-list",
+        description: "MOS kits, weapon variants, and ACE loadout copies.",
+      },
+      {
         label: "Servers",
         href: "/servers",
         description: "Server status, player counts, and connection details.",
@@ -113,6 +118,13 @@ export const navSections: readonly PanelSection[] = [
     title: "Radios",
     description: "Short-range and long-range radio net reference.",
     href: "/radios",
+    status: "available",
+  },
+  {
+    label: "MOS Kit List",
+    title: "MOS Kit List",
+    description: "MOS kits, weapon variants, and ACE loadout copies.",
+    href: "/kit-list",
     status: "available",
   },
   {

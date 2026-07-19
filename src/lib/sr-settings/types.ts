@@ -87,6 +87,7 @@ export type SrCapabilities = {
   canEditRankBoard: boolean;
   canEditRadiosBoard: boolean;
   canEditAdminDepartments: boolean;
+  canEditMosKits: boolean;
   canEditLore: boolean;
   canOpenSrStudio: boolean;
   canEdit: boolean;
