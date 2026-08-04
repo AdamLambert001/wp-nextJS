@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useMemo, useState, useTransition } from "react";
+import { type FormEvent, useEffect, useMemo, useState, useTransition } from "react";
 import {
   ChevronDownIcon,
   ClipboardListIcon,
@@ -12,9 +12,12 @@ import {
 } from "lucide-react";
 import {
   addServerAction,
+  captureJoinReceiptsAction,
   editServerAction,
   refreshServerStatusAction,
 } from "@/app/servers/actions";
+import { isWithinReceiptWindow } from "@/lib/servers/receipt-window";
+import type { ServerJoinReceiptDay } from "@/lib/servers/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -77,6 +80,8 @@ const DEFAULT_RECEIPT_FORM = {
   receiptsStartUtc: "18:00",
   receiptsEndUtc: "22:00",
 } as const;
+
+const RECEIPT_CAPTURE_INTERVAL_MS = 30 * 60 * 1000;
 
 function checkedAtLabel(value: string): string {
   return `${new Date(value).toISOString().slice(11, 19)} UTC`;
@@ -175,13 +180,13 @@ function ServerCard({
   canEdit,
   categories,
   onSaved,
-  onStatusChange,
+  onRefreshed,
 }: {
   server: ServerCardData;
   canEdit: boolean;
   categories: string[];
   onSaved: (server: ServerCardData) => void;
-  onStatusChange: (status: ServerStatus) => void;
+  onRefreshed: (data: { status: ServerStatus; joinReceipts: ServerJoinReceiptDay[] }) => void;
 }) {
   const [refreshing, startRefresh] = useTransition();
   const [editing, setEditing] = useState(false);
@@ -212,7 +217,7 @@ function ServerCard({
         return;
       }
 
-      onStatusChange(result.data);
+      onRefreshed(result.data);
     });
   }
 
@@ -797,6 +802,42 @@ export function ServersBoard({ initialServers, canAddServers }: ServersBoardProp
     [categories, servers],
   );
 
+  const hasActiveReceiptWindow = useMemo(
+    () =>
+      servers.some(
+        (server) => server.receiptsEnabled && isWithinReceiptWindow(server),
+      ),
+    [servers],
+  );
+
+  useEffect(() => {
+    if (!hasActiveReceiptWindow) return;
+
+    let cancelled = false;
+
+    async function capture() {
+      const result = await captureJoinReceiptsAction();
+      if (cancelled || !result.ok) return;
+
+      setServers((current) =>
+        current.map((server) => {
+          const joinReceipts = result.data.joinReceiptsByServerId[server.id];
+          return joinReceipts ? { ...server, joinReceipts } : server;
+        }),
+      );
+    }
+
+    void capture();
+    const intervalId = window.setInterval(() => {
+      void capture();
+    }, RECEIPT_CAPTURE_INTERVAL_MS);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+    };
+  }, [hasActiveReceiptWindow]);
+
   function addServer(server: ServerCardData) {
     setServers((current) => [...current, server]);
     setOpenCategories((current) => new Set(current).add(server.category || "Other"));
@@ -809,9 +850,16 @@ export function ServersBoard({ initialServers, canAddServers }: ServersBoardProp
     setOpenCategories((current) => new Set(current).add(savedServer.category || "Other"));
   }
 
-  function updateStatus(id: string, status: ServerStatus) {
+  function updateRefreshed(
+    id: string,
+    data: { status: ServerStatus; joinReceipts: ServerJoinReceiptDay[] },
+  ) {
     setServers((current) =>
-      current.map((server) => (server.id === id ? { ...server, status } : server)),
+      current.map((server) =>
+        server.id === id
+          ? { ...server, status: data.status, joinReceipts: data.joinReceipts }
+          : server,
+      ),
     );
   }
 
@@ -867,7 +915,7 @@ export function ServersBoard({ initialServers, canAddServers }: ServersBoardProp
                         canEdit={canAddServers}
                         categories={categories}
                         onSaved={saveServer}
-                        onStatusChange={(status) => updateStatus(server.id, status)}
+                        onRefreshed={(data) => updateRefreshed(server.id, data)}
                       />
                     ))}
                   </div>

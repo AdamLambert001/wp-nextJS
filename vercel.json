@@ -1,8 +1,0 @@
-{
-  "crons": [
-    {
-      "path": "/api/servers/receipts/poll",
-      "schedule": "*/30 * * * *"
-    }
-  ]
-}

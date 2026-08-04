@@ -89,16 +89,15 @@ function groupReceiptEntries(entries: ServerJoinReceiptEntry[]): ServerPlayerGro
  * Append-only: players first seen during the window stay on the receipt even if
  * they disconnect before later polls. Never deletes mid-window attendees.
  */
-export async function recordReceiptsForServer(
+export async function recordReceiptsFromStatus(
   server: ReceiptServerConfig,
+  status: Awaited<ReturnType<typeof queryServerStatus>>,
   now: Date = new Date(),
 ): Promise<{ recorded: number; skipped: boolean }> {
   if (!server.receiptsEnabled || !isWithinReceiptWindow(server, now)) {
     return { recorded: 0, skipped: true };
   }
 
-  const assignments = await loadOrbatPlayerAssignments();
-  const status = await queryServerStatus(server, assignments);
   if (!status.online) {
     return { recorded: 0, skipped: false };
   }
@@ -141,6 +140,20 @@ export async function recordReceiptsForServer(
 
   await pruneOldReceipts(server.id);
   return { recorded, skipped: false };
+}
+
+export async function recordReceiptsForServer(
+  server: ReceiptServerConfig,
+  now: Date = new Date(),
+  status?: Awaited<ReturnType<typeof queryServerStatus>>,
+): Promise<{ recorded: number; skipped: boolean }> {
+  if (!server.receiptsEnabled || !isWithinReceiptWindow(server, now)) {
+    return { recorded: 0, skipped: true };
+  }
+
+  const resolvedStatus =
+    status ?? (await queryServerStatus(server, await loadOrbatPlayerAssignments()));
+  return recordReceiptsFromStatus(server, resolvedStatus, now);
 }
 
 export async function pruneOldReceipts(serverId: string): Promise<number> {

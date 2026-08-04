@@ -1,5 +1,8 @@
 import { prisma } from "@/lib/prisma";
-import { loadJoinReceiptsByServerIds } from "@/lib/servers/receipts";
+import {
+  loadJoinReceiptsByServerIds,
+  recordReceiptsFromStatus,
+} from "@/lib/servers/receipts";
 import { loadOrbatPlayerAssignments } from "@/lib/servers/orbat-player-match";
 import { queryServerStatus } from "@/lib/servers/status";
 import type { PublicGameServer, ServerCardData } from "@/lib/servers/types";
@@ -38,10 +41,16 @@ export async function loadPublicGameServers(): Promise<PublicGameServer[]> {
 export async function loadServerCards(): Promise<ServerCardData[]> {
   const servers = await loadPublicGameServers();
   const assignments = await loadOrbatPlayerAssignments();
-  const receiptsByServer = await loadJoinReceiptsByServerIds(servers.map((server) => server.id));
   const statuses = await Promise.all(
     servers.map((server) => queryServerStatus(server, assignments)),
   );
+
+  // Opportunistic capture: any visit to /servers during a receipt window records players.
+  await Promise.all(
+    servers.map((server, index) => recordReceiptsFromStatus(server, statuses[index])),
+  );
+
+  const receiptsByServer = await loadJoinReceiptsByServerIds(servers.map((server) => server.id));
 
   return servers.map((server, index) => ({
     ...server,

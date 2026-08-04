@@ -4,23 +4,33 @@ import { revalidatePath } from "next/cache";
 import { hasAnyPermission } from "@/lib/rbac/access";
 import { getAccess } from "@/lib/rbac/get-access";
 import { Permission } from "@/lib/rbac/permissions";
-import { loadJoinReceiptsByServerIds } from "@/lib/servers/receipts";
+import {
+  loadJoinReceiptsByServerIds,
+  pollActiveReceiptWindows,
+  recordReceiptsFromStatus,
+} from "@/lib/servers/receipts";
 import { queryServerStatus } from "@/lib/servers/status";
 import {
   createGameServer,
   findPublicGameServer,
   updateGameServer,
 } from "@/lib/servers/store";
-import type { ServerCardData, ServerStatus } from "@/lib/servers/types";
+import type {
+  ServerCardData,
+  ServerJoinReceiptDay,
+  ServerStatus,
+} from "@/lib/servers/types";
 import { parseServerFormInput } from "@/lib/servers/validation";
 
 async function toServerCardData(
   server: Awaited<ReturnType<typeof createGameServer>>,
 ): Promise<ServerCardData> {
+  const status = await queryServerStatus(server);
+  await recordReceiptsFromStatus(server, status);
   const receiptsByServer = await loadJoinReceiptsByServerIds([server.id]);
   return {
     ...server,
-    status: await queryServerStatus(server),
+    status,
     joinReceipts: receiptsByServer.get(server.id) ?? [],
   };
 }
@@ -83,14 +93,55 @@ export async function editServerAction(
 
 export async function refreshServerStatusAction(
   id: string,
-): Promise<ServerActionResult<ServerStatus>> {
+): Promise<
+  ServerActionResult<{ status: ServerStatus; joinReceipts: ServerJoinReceiptDay[] }>
+> {
   try {
     const server = await findPublicGameServer(id);
     if (!server) {
       throw new Error("Server not found.");
     }
 
-    return { ok: true, data: await queryServerStatus(server) };
+    const status = await queryServerStatus(server);
+    await recordReceiptsFromStatus(server, status);
+    const receiptsByServer = await loadJoinReceiptsByServerIds([server.id]);
+
+    return {
+      ok: true,
+      data: {
+        status,
+        joinReceipts: receiptsByServer.get(server.id) ?? [],
+      },
+    };
+  } catch (error) {
+    return actionError(error);
+  }
+}
+
+/** Background capture while someone has /servers open during a receipt window. */
+export async function captureJoinReceiptsAction(): Promise<
+  ServerActionResult<{
+    serversPolled: number;
+    joinReceiptsByServerId: Record<string, ServerJoinReceiptDay[]>;
+  }>
+> {
+  try {
+    const poll = await pollActiveReceiptWindows();
+    const serverIds = poll.results.map((result) => result.serverId);
+    const receiptsByServer = await loadJoinReceiptsByServerIds(serverIds);
+    const joinReceiptsByServerId: Record<string, ServerJoinReceiptDay[]> = {};
+
+    for (const serverId of serverIds) {
+      joinReceiptsByServerId[serverId] = receiptsByServer.get(serverId) ?? [];
+    }
+
+    return {
+      ok: true,
+      data: {
+        serversPolled: poll.serversPolled,
+        joinReceiptsByServerId,
+      },
+    };
   } catch (error) {
     return actionError(error);
   }
