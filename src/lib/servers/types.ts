@@ -1,3 +1,10 @@
+export type ServerReceiptSettings = {
+  receiptsEnabled: boolean;
+  receiptsDayOfWeek: number;
+  receiptsStartUtc: string;
+  receiptsEndUtc: string;
+};
+
 export type PublicGameServer = {
   id: string;
   name: string;
@@ -5,7 +12,7 @@ export type PublicGameServer = {
   port: number;
   category: string;
   description: string;
-};
+} & ServerReceiptSettings;
 
 export type ServerStatus = {
   online: boolean;
@@ -36,6 +43,22 @@ export type ServerPlayerGroup = {
   positions: ServerPlayerPositionGroup[];
 };
 
+export type ServerJoinReceiptEntry = {
+  playerName: string;
+  matchedName: string | null;
+  assignment: string | null;
+  position: string | null;
+  firstSeenAt: string;
+};
+
+export type ServerJoinReceiptDay = {
+  date: string;
+  label: string;
+  entries: ServerJoinReceiptEntry[];
+  playerGroups: ServerPlayerGroup[];
+};
+
 export type ServerCardData = PublicGameServer & {
   status: ServerStatus;
+  joinReceipts: ServerJoinReceiptDay[];
 };

@@ -8,25 +8,47 @@ datasource db {
 }
 
 model GameServer {
-  id              String   @id
-  name            String
-  address         String   @default("") @map("server_address")
-  port            Int
-  profileId       String   @map("profile_id")
-  mods            String   @default("")
-  serverMods      String   @default("") @map("server_mods")
-  extraArgs       String   @default("") @map("extra_args")
-  configPath      String   @default("") @map("config_path")
-  basicConfigPath String   @default("") @map("basic_config_path")
-  profilesPath    String   @default("") @map("profiles_path")
-  serverPassword  String   @default("") @map("server_password")
-  description     String   @default("")
-  sortOrder       Int      @default(0) @map("sort_order")
-  createdAt       DateTime @default(now()) @map("created_at")
-  updatedAt       DateTime @updatedAt @map("updated_at")
-  category        String   @default("Other")
+  id                String   @id
+  name              String
+  address           String   @default("") @map("server_address")
+  port              Int
+  profileId         String   @map("profile_id")
+  mods              String   @default("")
+  serverMods        String   @default("") @map("server_mods")
+  extraArgs         String   @default("") @map("extra_args")
+  configPath        String   @default("") @map("config_path")
+  basicConfigPath   String   @default("") @map("basic_config_path")
+  profilesPath      String   @default("") @map("profiles_path")
+  serverPassword    String   @default("") @map("server_password")
+  description       String   @default("")
+  sortOrder         Int      @default(0) @map("sort_order")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+  category          String   @default("Other")
+  receiptsEnabled   Boolean  @default(false) @map("receipts_enabled")
+  receiptsDayOfWeek Int      @default(4) @map("receipts_day_of_week")
+  receiptsStartUtc  String   @default("18:00") @map("receipts_start_utc")
+  receiptsEndUtc    String   @default("22:00") @map("receipts_end_utc")
+  joinReceipts      ServerJoinReceipt[]
 
   @@map("servers")
+}
+
+model ServerJoinReceipt {
+  id          String     @id
+  serverId    String     @map("server_id")
+  playerName  String     @map("player_name")
+  playerKey   String     @map("player_key")
+  matchedName String?    @map("matched_name")
+  assignment  String?    @map("assignment")
+  position    String?    @map("position")
+  windowDate  DateTime   @map("window_date") @db.Date
+  firstSeenAt DateTime   @map("first_seen_at")
+  server      GameServer @relation(fields: [serverId], references: [id], onDelete: Cascade)
+
+  @@unique([serverId, windowDate, playerKey])
+  @@index([serverId, windowDate])
+  @@map("server_join_receipts")
 }
 
 model DiscordRole {

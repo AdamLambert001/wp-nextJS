@@ -262,7 +262,23 @@ export function RanksBoard() {
                     >
                       <AnimatedCollapseChevron open={!isCollapsed} />
                     </button>
-                    <h2 className="text-lg font-semibold">{category.title || "Category"}</h2>
+                    {editMode ? (
+                      <Input
+                        value={category.title}
+                        onChange={(event) =>
+                          setRankCategories((prev) => {
+                            const next = structuredClone(prev);
+                            next[catIdx].title = event.target.value;
+                            return next;
+                          })
+                        }
+                        placeholder="Category title"
+                        className="h-8 max-w-sm text-lg font-semibold"
+                        aria-label="Category title"
+                      />
+                    ) : (
+                      <h2 className="text-lg font-semibold">{category.title || "Category"}</h2>
+                    )}
                   </div>
                   {editMode ? (
                     <span

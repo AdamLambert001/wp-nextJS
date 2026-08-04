@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { hasAnyPermission } from "@/lib/rbac/access";
 import { getAccess } from "@/lib/rbac/get-access";
 import { Permission } from "@/lib/rbac/permissions";
+import { loadJoinReceiptsByServerIds } from "@/lib/servers/receipts";
 import { queryServerStatus } from "@/lib/servers/status";
 import {
   createGameServer,
@@ -12,6 +13,17 @@ import {
 } from "@/lib/servers/store";
 import type { ServerCardData, ServerStatus } from "@/lib/servers/types";
 import { parseServerFormInput } from "@/lib/servers/validation";
+
+async function toServerCardData(
+  server: Awaited<ReturnType<typeof createGameServer>>,
+): Promise<ServerCardData> {
+  const receiptsByServer = await loadJoinReceiptsByServerIds([server.id]);
+  return {
+    ...server,
+    status: await queryServerStatus(server),
+    joinReceipts: receiptsByServer.get(server.id) ?? [],
+  };
+}
 
 type ServerActionResult<T> = { ok: true; data: T } | { ok: false; message: string };
 
@@ -48,7 +60,7 @@ export async function addServerAction(
     const server = await createGameServer(parseServerFormInput(input));
     revalidatePath("/servers");
 
-    return { ok: true, data: { ...server, status: await queryServerStatus(server) } };
+    return { ok: true, data: await toServerCardData(server) };
   } catch (error) {
     return actionError(error);
   }
@@ -63,7 +75,7 @@ export async function editServerAction(
     const server = await updateGameServer(id, parseServerFormInput(input));
     revalidatePath("/servers");
 
-    return { ok: true, data: { ...server, status: await queryServerStatus(server) } };
+    return { ok: true, data: await toServerCardData(server) };
   } catch (error) {
     return actionError(error);
   }

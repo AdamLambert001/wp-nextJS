@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { loadJoinReceiptsByServerIds } from "@/lib/servers/receipts";
 import { loadOrbatPlayerAssignments } from "@/lib/servers/orbat-player-match";
 import { queryServerStatus } from "@/lib/servers/status";
 import type { PublicGameServer, ServerCardData } from "@/lib/servers/types";
@@ -13,6 +14,10 @@ export async function loadPublicGameServers(): Promise<PublicGameServer[]> {
       port: true,
       category: true,
       description: true,
+      receiptsEnabled: true,
+      receiptsDayOfWeek: true,
+      receiptsStartUtc: true,
+      receiptsEndUtc: true,
     },
   });
 
@@ -23,12 +28,17 @@ export async function loadPublicGameServers(): Promise<PublicGameServer[]> {
     port: row.port,
     category: row.category || "Other",
     description: row.description,
+    receiptsEnabled: row.receiptsEnabled,
+    receiptsDayOfWeek: row.receiptsDayOfWeek,
+    receiptsStartUtc: row.receiptsStartUtc,
+    receiptsEndUtc: row.receiptsEndUtc,
   }));
 }
 
 export async function loadServerCards(): Promise<ServerCardData[]> {
   const servers = await loadPublicGameServers();
   const assignments = await loadOrbatPlayerAssignments();
+  const receiptsByServer = await loadJoinReceiptsByServerIds(servers.map((server) => server.id));
   const statuses = await Promise.all(
     servers.map((server) => queryServerStatus(server, assignments)),
   );
@@ -36,5 +46,6 @@ export async function loadServerCards(): Promise<ServerCardData[]> {
   return servers.map((server, index) => ({
     ...server,
     status: statuses[index],
+    joinReceipts: receiptsByServer.get(server.id) ?? [],
   }));
 }
