@@ -5,6 +5,7 @@ import {
   ArrowDownIcon,
   ArrowUpIcon,
   PlusIcon,
+  SearchIcon,
   Trash2Icon,
 } from "lucide-react";
 import { KitCard } from "@/components/orbat/kits/kit-card";
@@ -181,12 +182,38 @@ function formToPayload(form: KitForm) {
   };
 }
 
+function kitMatchesSearch(kit: MosKit, query: string): boolean {
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) return true;
+
+  const haystack = [
+    kit.displayName,
+    kit.description,
+    kit.availableTo,
+    kit.cerReq,
+    ...kit.variants.map((variant) => variant.displayName),
+    ...kit.variants.flatMap((variant) =>
+      variant.equipment.flatMap((item) => [item.slot, item.allowedItems]),
+    ),
+    ...kit.universalNoteRows.flatMap((row) => [
+      row.subtype,
+      row.allowedItems,
+      row.notes,
+    ]),
+  ]
+    .join(" ")
+    .toLowerCase();
+
+  return haystack.includes(normalized);
+}
+
 export function KitListBoard({ initialKits }: KitListBoardProps) {
   const [kits, setKits] = useState(initialKits);
   const [capabilities, setCapabilities] = useState<SrCapabilities | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
   const [form, setForm] = useState<KitForm>(() => kitToForm());
 
   const canEdit = Boolean(capabilities?.canEditMosKits);
@@ -194,6 +221,10 @@ export function KitListBoard({ initialKits }: KitListBoardProps) {
   const sortedKits = useMemo(
     () => [...kits].sort((a, b) => a.sortOrder - b.sortOrder || a.displayName.localeCompare(b.displayName)),
     [kits],
+  );
+  const filteredKits = useMemo(
+    () => sortedKits.filter((kit) => kitMatchesSearch(kit, searchQuery)),
+    [sortedKits, searchQuery],
   );
 
   async function refreshKits() {
@@ -391,7 +422,9 @@ export function KitListBoard({ initialKits }: KitListBoardProps) {
         <p className="text-sm text-muted-foreground">
           {kits.length === 0
             ? "No MOS kits have been added yet."
-            : `${kits.length} MOS kit${kits.length === 1 ? "" : "s"} available.`}
+            : searchQuery.trim()
+              ? `${filteredKits.length} of ${kits.length} MOS kit${kits.length === 1 ? "" : "s"} shown.`
+              : `${kits.length} MOS kit${kits.length === 1 ? "" : "s"} available.`}
         </p>
         {canEdit ? (
           <Button type="button" onClick={openCreateDialog}>
@@ -401,6 +434,17 @@ export function KitListBoard({ initialKits }: KitListBoardProps) {
         ) : null}
       </div>
 
+      <div className="relative mb-6">
+        <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          value={searchQuery}
+          onChange={(event) => setSearchQuery(event.target.value)}
+          placeholder="Search kits, variants, slots, or notes..."
+          className="pl-9"
+          aria-label="Search MOS kits"
+        />
+      </div>
+
       {loading ? (
         <div className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
           <Spinner />
@@ -408,9 +452,9 @@ export function KitListBoard({ initialKits }: KitListBoardProps) {
         </div>
       ) : null}
 
-      {sortedKits.length > 0 ? (
+      {filteredKits.length > 0 ? (
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-          {sortedKits.map((kit) => (
+          {filteredKits.map((kit) => (
             <KitCard
               key={kit.id}
               kit={kit}
@@ -422,7 +466,9 @@ export function KitListBoard({ initialKits }: KitListBoardProps) {
         </div>
       ) : (
         <div className="rounded-xl border border-dashed border-border p-8 text-center text-muted-foreground">
-          MOS kits will appear here once an editor creates them.
+          {kits.length === 0
+            ? "MOS kits will appear here once an editor creates them."
+            : "No kits match your search."}
         </div>
       )}
 
